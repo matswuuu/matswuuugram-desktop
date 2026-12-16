@@ -1,0 +1,228 @@
+diff --git a/ui/layers/layer_widget.cpp b/ui/layers/layer_widget.cpp
+index 851ef865..b4ca53e6 100644
+--- a/ui/layers/layer_widget.cpp
++++ b/ui/layers/layer_widget.cpp
+@@ -32,6 +32,9 @@ public:
+ 	}
+ 
+ 	void setLayerBoxes(const QRect &specialLayerBox, const QRect &layerBox);
++	void setMainMenuPlacement(MainMenuPlacement placement) {
++		_placement = placement;
++	}
+ 	void setCacheImages(
+ 		QPixmap &&bodyCache,
+ 		QPixmap &&mainMenuCache,
+@@ -81,6 +84,7 @@ private:
+ 	QRect _specialLayerBox, _specialLayerCacheBox;
+ 	QRect _layerBox, _layerCacheBox;
+ 	int _mainMenuRight = 0;
++	MainMenuPlacement _placement;
+ 
+ 	bool _mainMenuShown = false;
+ 	bool _specialLayerShown = false;
+@@ -180,7 +184,11 @@ void LayerStackWidget::BackgroundWidget::setMainMenuShown(bool shown) {
+ 			anim::easeOutCirc);
+ 	}
+ 	_mainMenuCacheWidth = (_mainMenuCache.width() / style::DevicePixelRatio())
+-		- st::boxRoundShadow.extend.right();
++		- (_placement.radius
++			? -_placement.skip
++			: _placement.right
++			? st::boxRoundShadow.extend.left()
++			: st::boxRoundShadow.extend.right());
+ 	_mainMenuRight = _mainMenuShown ? _mainMenuCacheWidth : 0;
+ 	checkWasShown(wasShown);
+ }
+@@ -247,13 +255,23 @@ void LayerStackWidget::BackgroundWidget::paintEvent(QPaintEvent *e) {
+ 
+ 	auto mainMenuProgress = _a_mainMenuShown.value(-1);
+ 	auto mainMenuRight = (_mainMenuCache.isNull() || mainMenuProgress < 0) ? _mainMenuRight : (mainMenuProgress < 0) ? _mainMenuRight : anim::interpolate(0, _mainMenuCacheWidth, mainMenuProgress);
++	const auto flip = [&](QRect rect) {
++		return _placement.right
++			? QRect(
++				width() - rect.x() - rect.width(),
++				rect.y(),
++				rect.width(),
++				rect.height())
++			: rect;
++	};
+ 	if (mainMenuRight) {
+-		// Move showing boxes to the right while main menu is hiding.
++		// Move showing boxes away while main menu is hiding.
++		const auto shift = (_placement.right ? -1 : 1) * mainMenuRight / 2;
+ 		if (!_specialLayerCache.isNull()) {
+-			specialLayerBox.moveLeft(specialLayerBox.left() + mainMenuRight / 2);
++			specialLayerBox.moveLeft(specialLayerBox.left() + shift);
+ 		}
+ 		if (!_layerCache.isNull()) {
+-			layerBox.moveLeft(layerBox.left() + mainMenuRight / 2);
++			layerBox.moveLeft(layerBox.left() + shift);
+ 		}
+ 	}
+ 	auto bgOpacity = _a_shown.value(isShown() ? 1. : 0.);
+@@ -265,12 +283,19 @@ void LayerStackWidget::BackgroundWidget::paintEvent(QPaintEvent *e) {
+ 
+ 	p.setOpacity(bgOpacity);
+ 	auto overSpecialOpacity = (layerOpacity * specialLayerOpacity);
+-	auto bg = myrtlrect(mainMenuRight, 0, width() - mainMenuRight, height());
++	auto bg = _placement.radius
++		? rect()
++		: flip(myrtlrect(mainMenuRight, 0, width() - mainMenuRight, height()));
+ 
+-	if (_mainMenuCache.isNull() && mainMenuRight > 0) {
++	if (_mainMenuCache.isNull() && mainMenuRight > 0 && !_placement.radius) {
+ 		// All cache images are taken together with their shadows,
+ 		// so we paint shadow only when there is no cache.
+-		Ui::Shadow::paint(p, myrtlrect(0, 0, mainMenuRight, height()), width(), st::boxRoundShadow, RectPart::Right);
++		Ui::Shadow::paint(
++			p,
++			flip(myrtlrect(0, 0, mainMenuRight, height())),
++			width(),
++			st::boxRoundShadow,
++			_placement.right ? RectPart::Left : RectPart::Right);
+ 	}
+ 
+ 	if (_specialLayerCache.isNull() && !specialLayerBox.isEmpty()) {
+@@ -343,15 +368,31 @@ void LayerStackWidget::BackgroundWidget::paintEvent(QPaintEvent *e) {
+ 	}
+ 	if (!_mainMenuCache.isNull() && mainMenuRight > 0) {
+ 		p.setOpacity(1.);
+-		auto shownWidth = mainMenuRight + st::boxRoundShadow.extend.right();
+-		auto sourceWidth = shownWidth * style::DevicePixelRatio();
+-		auto sourceRect = style::rtlrect(_mainMenuCache.width() - sourceWidth, 0, sourceWidth, _mainMenuCache.height(), _mainMenuCache.width());
+-		Ui::DrawPixmapLeft(
+-			p,
+-			QRect(0, 0, shownWidth, height()),
+-			width(),
+-			_mainMenuCache,
+-			sourceRect);
++		if (_placement.radius) {
++			const auto cacheWidth = _mainMenuCache.width()
++				/ style::DevicePixelRatio();
++			const auto left = _placement.right
++				? (width() - mainMenuRight)
++				: (mainMenuRight - cacheWidth);
++			p.drawPixmap(left, _placement.skip, _mainMenuCache);
++		} else if (_placement.right) {
++			auto shownWidth = mainMenuRight + st::boxRoundShadow.extend.left();
++			auto sourceWidth = shownWidth * style::DevicePixelRatio();
++			p.drawPixmap(
++				QRect(width() - shownWidth, 0, shownWidth, height()),
++				_mainMenuCache,
++				QRect(0, 0, sourceWidth, _mainMenuCache.height()));
++		} else {
++			auto shownWidth = mainMenuRight + st::boxRoundShadow.extend.right();
++			auto sourceWidth = shownWidth * style::DevicePixelRatio();
++			auto sourceRect = style::rtlrect(_mainMenuCache.width() - sourceWidth, 0, sourceWidth, _mainMenuCache.height(), _mainMenuCache.width());
++			Ui::DrawPixmapLeft(
++				p,
++				QRect(0, 0, shownWidth, height()),
++				width(),
++				_mainMenuCache,
++				sourceRect);
++		}
+ 	}
+ 	if (!_repaintIssued && !_a_shown.animating()) {
+ 		_repaintIssued = true;
+@@ -587,7 +628,23 @@ void LayerStackWidget::setCacheImages() {
+ 		hideChildren();
+ 		bodyCache = Ui::GrabWidget(parentWidget());
+ 		showChildren();
+-		mainMenuCache = Ui::Shadow::grab(_mainMenu, st::boxRoundShadow, RectPart::Right);
++		if (const auto radius = _mainMenuPlacement.radius) {
++			auto image = Ui::GrabWidgetToImage(_mainMenu);
++			{
++				auto p = QPainter(&image);
++				auto hq = PainterHighQualityEnabler(p);
++				auto path = QPainterPath();
++				path.addRoundedRect(_mainMenu->rect(), radius, radius);
++				p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
++				p.fillPath(path, Qt::black);
++			}
++			mainMenuCache = PixmapFromImage(std::move(image));
++		} else {
++			mainMenuCache = Ui::Shadow::grab(
++				_mainMenu,
++				st::boxRoundShadow,
++				(_mainMenuPlacement.right ? RectPart::Left : RectPart::Right));
++		}
+ 	}
+ 	setAttribute(Qt::WA_OpaquePaintEvent, !bodyCache.isNull());
+ 	updateLayerBoxes();
+@@ -744,6 +801,7 @@ void LayerStackWidget::resizeEvent(QResizeEvent *e) {
+ 	}
+ 	if (_mainMenu) {
+ 		_mainMenu->parentResized();
++		placeMainMenu();
+ 		if (!weak) {
+ 			return;
+ 		}
+@@ -853,13 +911,30 @@ void LayerStackWidget::hideSpecialLayer(anim::type animated) {
+ 	}, Action::HideSpecialLayer, animated);
+ }
+ 
++void LayerStackWidget::setMainMenuPlacement(MainMenuPlacement placement) {
++	_mainMenuPlacement = placement;
++	_background->setMainMenuPlacement(placement);
++	if (_mainMenu) {
++		placeMainMenu();
++	}
++}
++
++void LayerStackWidget::placeMainMenu() {
++	const auto skip = _mainMenuPlacement.skip;
++	_mainMenu->move(
++		(_mainMenuPlacement.right
++			? (width() - skip - _mainMenu->width())
++			: skip),
++		skip);
++}
++
+ void LayerStackWidget::showMainMenu(
+ 		object_ptr<LayerWidget> layer,
+ 		anim::type animated) {
+ 	startAnimation([&] {
+ 		_mainMenu = std::move(layer);
+ 		initChildLayer(_mainMenu);
+-		_mainMenu->moveToLeft(0, 0);
++		placeMainMenu();
+ 	}, [&] {
+ 		clearLayers();
+ 		_specialLayer.destroy();
+diff --git a/ui/layers/layer_widget.h b/ui/layers/layer_widget.h
+index 21ce8a78..adf83216 100644
+--- a/ui/layers/layer_widget.h
++++ b/ui/layers/layer_widget.h
+@@ -158,6 +158,12 @@ private:
+ 
+ };
+ 
++struct MainMenuPlacement {
++	bool right = false;
++	int skip = 0;
++	int radius = 0;
++};
++
+ class LayerStackWidget : public RpWidget, public LayerStackDelegate {
+ public:
+ 	LayerStackWidget(QWidget *parent, ShowFactory showFactory);
+@@ -195,6 +201,7 @@ public:
+ 	void showMainMenu(
+ 		object_ptr<LayerWidget> menu,
+ 		anim::type animated);
++	void setMainMenuPlacement(MainMenuPlacement placement);
+ 	bool takeToThirdSection();
+ 
+ 	bool canSetFocus() const;
+@@ -298,8 +305,11 @@ private:
+ 	object_ptr<LayerWidget> _specialLayer = { nullptr };
+ 	object_ptr<LayerWidget> _mainMenu = { nullptr };
+ 
++	void placeMainMenu();
++
+ 	class BackgroundWidget;
+ 	object_ptr<BackgroundWidget> _background;
++	MainMenuPlacement _mainMenuPlacement;
+ 
+ 	ShowFactory _showFactory;
+ 

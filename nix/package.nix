@@ -40,6 +40,15 @@ let
     pname = "matswuuugram-desktop-unwrapped";
     inherit version src;
 
+    # Fork changes to the lib_ui submodule, which tracks upstream. Skipped
+    # when the source tree already has them (dirty local checkout).
+    postPatch = (old.postPatch or "") + ''
+      libUiPatch=${./patches/lib_ui-main-menu-placement.patch}
+      if ! patch -p1 -d Telegram/lib_ui -R -s -f --dry-run < "$libUiPatch" >/dev/null; then
+        patch -p1 -d Telegram/lib_ui < "$libUiPatch"
+      fi
+    '';
+
     preConfigure = (old.preConfigure or "") + ''
       if [ "$NIX_BUILD_CORES" -eq 0 ] || [ "$NIX_BUILD_CORES" -gt ${toString maxJobs} ]; then
         NIX_BUILD_CORES=${toString maxJobs}
