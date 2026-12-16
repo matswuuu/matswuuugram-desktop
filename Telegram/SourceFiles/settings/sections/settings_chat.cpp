@@ -851,6 +851,17 @@ void BuildChatBackgroundSection(SectionBuilder &builder) {
 				: SearchEntryCheckIcon::Unchecked,
 		};
 	});
+
+	builder.add(nullptr, [] {
+		return SearchEntry{
+			.id = u"chat/chat-list-on-right"_q,
+			.title = tr::lng_settings_chat_list_on_right(tr::now),
+			.keywords = { u"chat list"_q, u"right"_q, u"layout"_q },
+			.checkIcon = Core::App().settings().chatListOnRight()
+				? SearchEntryCheckIcon::Checked
+				: SearchEntryCheckIcon::Unchecked,
+		};
+	});
 }
 
 void BuildChatListQuickActionSection(SectionBuilder &builder) {
@@ -1528,6 +1539,18 @@ void SetupChatBackground(
 				Core::App().settings().adaptiveForWide(),
 				st::settingsCheckbox),
 			st::settingsSendTypePadding));
+	const auto chatListOnRight = inner->add(
+		object_ptr<Ui::Checkbox>(
+			inner,
+			tr::lng_settings_chat_list_on_right(tr::now),
+			Core::App().settings().chatListOnRight(),
+			st::settingsCheckbox),
+		st::settingsSendTypePadding);
+	chatListOnRight->checkedChanges(
+	) | rpl::on_next([=](bool checked) {
+		Core::App().settings().setChatListOnRight(checked);
+		Core::App().saveSettingsDelayed();
+	}, chatListOnRight->lifetime());
 
 	tile->entity()->checkedChanges(
 	) | rpl::on_next([=](bool checked) {
@@ -1563,6 +1586,10 @@ void SetupChatBackground(
 	if (highlights) {
 		highlights->push_back({ u"chat/adaptive-layout"_q, {
 			adaptive->entity(),
+			{ .radius = st::boxRadius },
+		} });
+		highlights->push_back({ u"chat/chat-list-on-right"_q, {
+			chatListOnRight,
 			{ .radius = st::boxRadius },
 		} });
 	}

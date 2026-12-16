@@ -2174,6 +2174,8 @@ PRIVATE
     settings/sections/settings_active_sessions.h
     settings/sections/settings_advanced.cpp
     settings/sections/settings_advanced.h
+    settings/sections/settings_matswuuugram.cpp
+    settings/sections/settings_matswuuugram.h
     settings/sections/settings_chat.cpp
     settings/sections/settings_chat.h
     settings/sections/settings_blocked_peers.cpp
@@ -2873,6 +2875,8 @@ PRIVATE
     window/window_filters_favorite.h
     window/window_filters_menu.cpp
     window/window_filters_menu.h
+    window/window_floating_panels.cpp
+    window/window_floating_panels.h
     window/window_history_hider.cpp
     window/window_history_hider.h
     window/window_lock_widgets.cpp

@@ -10,7 +10,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_peer_search.h" // SponsoredSearchResult
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
+#include "core/application.h"
 #include "core/click_handler_types.h"
+#include "core/core_settings.h"
 #include "data/data_document.h"
 #include "data/data_file_origin.h"
 #include "data/data_media_preload.h"
@@ -34,6 +36,10 @@ const auto kFlaggedPreload = ((MediaPreload*)quintptr(0x01));
 
 [[nodiscard]] bool TooEarlyForRequest(crl::time received) {
 	return (received > 0) && (received + kRequestTimeLimit > crl::now());
+}
+
+[[nodiscard]] bool HideSponsoredMessages() {
+	return Core::App().settings().hideSponsoredMessages();
 }
 
 template <typename Fields>
@@ -61,6 +67,12 @@ SponsoredMessages::SponsoredMessages(not_null<Main::Session*> session)
 			clear();
 		}
 	}, _lifetime);
+	Core::App().settings().hideSponsoredMessagesChanges(
+	) | rpl::on_next([=](bool hidden) {
+		if (hidden) {
+			clear();
+		}
+	}, _settingsLifetime);
 }
 
 SponsoredMessages::~SponsoredMessages() {
@@ -300,7 +312,9 @@ HistoryItem *SponsoredMessages::injectItem(
 }
 
 bool SponsoredMessages::canHaveFor(not_null<History*> history) const {
-	if (history->peer->isChannel()) {
+	if (HideSponsoredMessages()) {
+		return false;
+	} else if (history->peer->isChannel()) {
 		return true;
 	} else if (const auto user = history->peer->asUser()) {
 		return user->isBot();
@@ -309,12 +323,15 @@ bool SponsoredMessages::canHaveFor(not_null<History*> history) const {
 }
 
 bool SponsoredMessages::canHaveFor(not_null<HistoryItem*> item) const {
-	return item->history()->peer->isBroadcast()
+	return !HideSponsoredMessages()
+		&& item->history()->peer->isBroadcast()
 		&& item->isRegular();
 }
 
 bool SponsoredMessages::isTopBarFor(not_null<History*> history) const {
-	if (peerIsUser(history->peer->id)) {
+	if (HideSponsoredMessages()) {
+		return false;
+	} else if (peerIsUser(history->peer->id)) {
 		if (const auto user = history->peer->asUser()) {
 			return user->isBot();
 		}
@@ -497,6 +514,9 @@ void SponsoredMessages::parseForVideo(
 
 SponsoredForNews SponsoredMessages::parseForNews(
 		const MTPmessages_sponsoredMessages &list) const {
+	if (HideSponsoredMessages()) {
+		return {};
+	}
 	return list.match([&](const MTPDmessages_sponsoredMessages &data) {
 		_session->data().processUsers(data.vusers());
 		_session->data().processChats(data.vchats());

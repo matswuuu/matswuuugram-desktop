@@ -219,6 +219,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_adaptive.h"
 #include "window/window_columns.h"
 #include "window/window_controller.h"
+#include "window/window_floating_panels.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
 #include "window/window_slide_animation.h"
@@ -235,6 +236,34 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QMimeData>
 
 namespace {
+
+struct FloatingComposeStyles {
+	style::owned_color transparent = style::owned_color(Qt::transparent);
+	style::InputField field = st::historyComposeField;
+	style::EmojiButton emoji = st::historyAttachEmoji;
+};
+
+[[nodiscard]] const FloatingComposeStyles &ComposeStyles() {
+	static const auto result = [] {
+		auto result = std::make_unique<FloatingComposeStyles>();
+		result->field.textBg = result->transparent.color();
+		result->emoji.bg = result->transparent.color();
+		return result;
+	}();
+	return *result;
+}
+
+[[nodiscard]] const style::InputField &ComposeFieldStyle() {
+	return Core::App().settings().floatingPanels()
+		? ComposeStyles().field
+		: st::historyComposeField;
+}
+
+[[nodiscard]] const style::EmojiButton &ComposeEmojiStyle() {
+	return Core::App().settings().floatingPanels()
+		? ComposeStyles().emoji
+		: st::historyAttachEmoji;
+}
 
 constexpr auto kMessagesPerPageFirst = 30;
 constexpr auto kMessagesPerPage = 50;
@@ -334,7 +363,7 @@ HistoryWidget::HistoryWidget(
 	st::historyComposeButton)
 , _reportMessages(this, QString(), st::historyComposeButton)
 , _attachToggle(this, st::historyAttach)
-, _tabbedSelectorToggle(this, st::historyAttachEmoji)
+, _tabbedSelectorToggle(this, ComposeEmojiStyle())
 , _botKeyboardShow(this, st::historyBotKeyboardShow)
 , _botKeyboardHide(this, st::historyBotKeyboardHide)
 , _botCommandStart(this, st::historyBotCommandStart)
@@ -346,7 +375,7 @@ HistoryWidget::HistoryWidget(
 , _forwardPanel(std::make_unique<ForwardPanel>([=] { updateField(); }))
 , _field(
 	this,
-	st::historyComposeField,
+	ComposeFieldStyle(),
 	Ui::InputField::Mode::MultiLine,
 	tr::lng_message_ph())
 , _richDraftPreview(std::make_unique<HistoryView::Controls::RichDraftPreview>(
@@ -613,7 +642,9 @@ HistoryWidget::HistoryWidget(
 		showPremiumToast(document);
 		return false;
 	});
-	InitMessageFieldFade(_field, st::historyComposeField.textBg);
+	if (!Core::App().settings().floatingPanels()) {
+		InitMessageFieldFade(_field, st::historyComposeField.textBg);
+	}
 
 	setupFastButtonMode();
 	initAiButton();
@@ -11735,7 +11766,10 @@ void HistoryWidget::drawField(QPainter &p, const QRect &rect) {
 	}
 	const auto paused = controller()->isGifPausedAtLeastFor(
 		Window::GifPauseReason::Any);
-	p.fillRect(myrtlrect(0, backy, width(), backh), st::historyReplyBg);
+	const auto back = myrtlrect(0, backy, width(), backh);
+	if (!Window::PaintFloatingCardBackground(p, controller(), this, back)) {
+		p.fillRect(back, st::historyReplyBg);
+	}
 
 	const auto media = (!_previewDrawPreview
 			&& drawMsgText

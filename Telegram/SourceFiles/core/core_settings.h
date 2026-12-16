@@ -39,6 +39,11 @@ namespace Core {
 
 inline constexpr auto kScreenReaderModeDisabledKey
 	= "screen-reader-mode-disabled"_cs;
+inline constexpr auto kChatListOnRightKey = "chat-list-on-right"_cs;
+inline constexpr auto kHideSponsoredMessagesKey
+	= "hide-sponsored-messages"_cs;
+inline constexpr auto kFloatingPanelsDisabledKey
+	= "floating-panels-disabled"_cs;
 
 struct WindowPosition {
 	int32 moncrc = 0;
@@ -169,6 +174,42 @@ public:
 	}
 	void setAdaptiveForWide(bool value) {
 		_adaptiveForWide = value;
+	}
+	[[nodiscard]] bool chatListOnRight() const {
+		return _chatListOnRight.current();
+	}
+	[[nodiscard]] rpl::producer<bool> chatListOnRightValue() const {
+		return _chatListOnRight.value();
+	}
+	[[nodiscard]] rpl::producer<bool> chatListOnRightChanges() const {
+		return _chatListOnRight.changes();
+	}
+	void setChatListOnRight(bool value) {
+		writePref<bool>(kChatListOnRightKey, value);
+		_chatListOnRight = value;
+	}
+	[[nodiscard]] bool hideSponsoredMessages() const {
+		return _hideSponsoredMessages.current();
+	}
+	[[nodiscard]] rpl::producer<bool> hideSponsoredMessagesChanges() const {
+		return _hideSponsoredMessages.changes();
+	}
+	void setHideSponsoredMessages(bool value) {
+		writePref<bool>(kHideSponsoredMessagesKey, value);
+		_hideSponsoredMessages = value;
+	}
+	[[nodiscard]] bool floatingPanels() const {
+		return _floatingPanels.current();
+	}
+	[[nodiscard]] rpl::producer<bool> floatingPanelsValue() const {
+		return _floatingPanels.value();
+	}
+	[[nodiscard]] rpl::producer<bool> floatingPanelsChanges() const {
+		return _floatingPanels.changes();
+	}
+	void setFloatingPanels(bool value) {
+		writePref<bool>(kFloatingPanelsDisabledKey, !value);
+		_floatingPanels = value;
 	}
 	[[nodiscard]] bool moderateModeEnabled() const {
 		return _moderateModeEnabled;
@@ -1079,6 +1120,9 @@ private:
 	SettingsProxy _proxy;
 
 	rpl::variable<bool> _adaptiveForWide = true;
+	rpl::variable<bool> _chatListOnRight = false;
+	rpl::variable<bool> _hideSponsoredMessages = false;
+	rpl::variable<bool> _floatingPanels = true;
 	bool _moderateModeEnabled = false;
 	rpl::variable<float64> _songVolume = kDefaultVolume;
 	rpl::variable<float64> _videoVolume = kDefaultVolume;

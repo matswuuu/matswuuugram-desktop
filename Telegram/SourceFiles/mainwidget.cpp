@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/changelogs.h"
 #include "core/click_handler_types.h"
+#include "core/core_settings.h"
 #include "core/mime_type.h"
 #include "core/shortcuts.h"
 #include "core/update_checker.h"
@@ -81,6 +82,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_columns.h"
 #include "window/window_connecting_widget.h"
 #include "window/window_controller.h"
+#include "window/window_floating_panels.h"
 #include "window/window_history_hider.h"
 #include "window/window_peer_menu.h"
 #include "window/window_saved_windows.h"
@@ -127,6 +129,10 @@ void ClearBotStartToken(PeerData *peer) {
 		}
 	}
 	return session->tryResolveWindow();
+}
+
+[[nodiscard]] int ResizeAreaShift(int gap) {
+	return gap ? ((gap - st::historyResizeWidth) / 2) : 0;
 }
 
 base::options::toggle ForceComposeSearchOneColumn({
@@ -453,6 +459,11 @@ MainWidget::MainWidget(
 	_controller->adaptive().changes(
 	) | rpl::on_next([=] {
 		handleAdaptiveLayoutUpdate();
+	}, lifetime());
+
+	Core::App().settings().chatListOnRightChanges(
+	) | rpl::on_next([=] {
+		updateControlsGeometry();
 	}, lifetime());
 
 	if (_dialogs) {
@@ -2162,8 +2173,13 @@ void MainWidget::showNewSection(
 	}
 	auto saveInStack = (params.way == SectionShow::Way::Forward);
 	const auto thirdSectionTop = getThirdSectionTop();
+	const auto thirdRight = (_dialogs
+		&& !isOneColumn()
+		&& Core::App().settings().chatListOnRight())
+		? (_dialogs->x() - Window::FloatingPanelsGap())
+		: width();
 	const auto newThirdGeometry = QRect(
-		width() - _thirdColumnWidth,
+		thirdRight - _thirdColumnWidth,
 		thirdSectionTop,
 		_thirdColumnWidth,
 		height() - thirdSectionTop);
@@ -2646,10 +2662,13 @@ QPixmap MainWidget::grabForShowAnimation(const Window::SectionSlideParams &param
 		if (_thirdShadow) {
 			_thirdShadow->hide();
 		}
+		const auto dialogsGap = _dialogs ? Window::FloatingPanelsGap() : 0;
 		result = Ui::GrabWidget(this, QRect(
-			_dialogsWidth,
+			(Core::App().settings().chatListOnRight()
+				? 0
+				: (_dialogsWidth + dialogsGap)),
 			sectionTop,
-			width() - _dialogsWidth,
+			width() - _dialogsWidth - dialogsGap,
 			height() - sectionTop));
 		if (_sideShadow) {
 			_sideShadow->show();
@@ -2932,12 +2951,27 @@ void MainWidget::updateControlsGeometry() {
 			mainSectionGeometry,
 			_contentScrollAddToY);
 		if (_hider) _hider->setGeometry(0, 0, dialogsWidth, height());
+		_floatingCards = { rect() };
 	} else {
+		const auto right = Core::App().settings().chatListOnRight();
+		const auto gap = Window::FloatingPanelsGap();
+		const auto dialogsGap = _dialogs ? gap : 0;
 		auto thirdSectionWidth = _thirdSection ? _thirdColumnWidth : 0;
+		const auto thirdGap = _thirdSection ? gap : 0;
+		if (_dialogs) {
+			accumulate_min(
+				dialogsWidth,
+				width() - st::columnMinimalWidthMain - dialogsGap);
+		}
+		const auto dialogsLeft = right ? (width() - dialogsWidth) : 0;
+		const auto mainSectionLeft = right ? 0 : (dialogsWidth + dialogsGap);
+		const auto thirdSectionLeft = right
+			? (dialogsLeft - dialogsGap - thirdSectionWidth)
+			: (width() - thirdSectionWidth);
 		if (_thirdSection) {
 			auto thirdSectionTop = getThirdSectionTop();
 			_thirdSection->setGeometry(
-				width() - thirdSectionWidth,
+				thirdSectionLeft,
 				thirdSectionTop,
 				thirdSectionWidth,
 				height() - thirdSectionTop);
@@ -2945,57 +2979,75 @@ void MainWidget::updateControlsGeometry() {
 		const auto shadowTop = _controller->window().verticalShadowTop();
 		const auto shadowHeight = height() - shadowTop;
 		if (_dialogs) {
-			accumulate_min(
+			_dialogs->setGeometryToLeft(
+				dialogsLeft,
+				0,
 				dialogsWidth,
-				width() - st::columnMinimalWidthMain);
-			_dialogs->setGeometryToLeft(0, 0, dialogsWidth, height());
+				height());
 		}
 		if (_firstSection) {
-			_firstSection->setGeometryToLeft(0, 0, dialogsWidth, height());
+			_firstSection->setGeometryToLeft(
+				dialogsLeft,
+				0,
+				dialogsWidth,
+				height());
 		}
+		const auto shadowWidth = gap ? 0 : st::lineWidth;
 		if (_sideShadow) {
 			_sideShadow->setGeometryToLeft(
-				dialogsWidth,
+				right ? (dialogsLeft - st::lineWidth) : dialogsWidth,
 				shadowTop,
-				st::lineWidth,
+				shadowWidth,
 				shadowHeight);
 		}
 		if (_thirdShadow) {
 			_thirdShadow->setGeometryToLeft(
-				width() - thirdSectionWidth - st::lineWidth,
+				thirdSectionLeft - st::lineWidth,
 				shadowTop,
-				st::lineWidth,
+				shadowWidth,
 				shadowHeight);
 		}
 		const auto mainSectionWidth = width()
 			- dialogsWidth
-			- thirdSectionWidth;
+			- dialogsGap
+			- thirdSectionWidth
+			- thirdGap;
 		if (_callTopBar) {
 			_callTopBar->resizeToWidth(mainSectionWidth);
-			_callTopBar->moveToLeft(dialogsWidth, 0);
+			_callTopBar->moveToLeft(mainSectionLeft, 0);
 		}
 		if (_exportTopBar) {
 			_exportTopBar->resizeToWidth(mainSectionWidth);
-			_exportTopBar->moveToLeft(dialogsWidth, _callTopBarHeight);
+			_exportTopBar->moveToLeft(mainSectionLeft, _callTopBarHeight);
 		}
 		if (_player) {
 			_player->resizeToWidth(mainSectionWidth);
 			_player->moveToLeft(
-				dialogsWidth,
+				mainSectionLeft,
 				_callTopBarHeight + _exportTopBarHeight);
 		}
 		_history->setGeometryWithTopMoved(QRect(
-			dialogsWidth,
+			mainSectionLeft,
 			mainSectionTop,
 			mainSectionWidth,
 			height() - mainSectionTop
 		), _contentScrollAddToY);
 		if (_hider) {
 			_hider->setGeometryToLeft(
-				dialogsWidth,
+				mainSectionLeft,
 				0,
 				mainSectionWidth,
 				height());
+		}
+		_floatingCards = {
+			myrtlrect(mainSectionLeft, 0, mainSectionWidth, height()),
+		};
+		if (_dialogs) {
+			_floatingCards.push_back(
+				myrtlrect(dialogsLeft, 0, dialogsWidth, height()));
+		}
+		if (_thirdSection) {
+			_floatingCards.push_back(_thirdSection->geometry());
 		}
 	}
 	if (_mainSection) {
@@ -3016,6 +3068,7 @@ void MainWidget::updateControlsGeometry() {
 	_contentScrollAddToY = 0;
 
 	floatPlayerUpdatePositions();
+	_controller->widget()->updateFloatingPanels();
 }
 
 void MainWidget::destroyThirdSection() {
@@ -3028,10 +3081,18 @@ void MainWidget::destroyThirdSection() {
 }
 
 void MainWidget::refreshResizeAreas() {
+	const auto gap = Window::FloatingPanelsGap();
+	const auto inGap = [&](int after, int fallback) {
+		return gap ? (after - gap + ResizeAreaShift(gap)) : fallback;
+	};
 	if (!isOneColumn() && _dialogs) {
 		ensureFirstColumnResizeAreaCreated();
 		_firstColumnResizeArea->setGeometryToLeft(
-			_history->x(),
+			(Core::App().settings().chatListOnRight()
+				? inGap(
+					_dialogs->x(),
+					_dialogs->x() - st::historyResizeWidth)
+				: inGap(_history->x(), _history->x())),
 			0,
 			st::historyResizeWidth,
 			height());
@@ -3042,7 +3103,7 @@ void MainWidget::refreshResizeAreas() {
 	if (isThreeColumn() && _thirdSection) {
 		ensureThirdColumnResizeAreaCreated();
 		_thirdColumnResizeArea->setGeometryToLeft(
-			_thirdSection->x(),
+			inGap(_thirdSection->x(), _thirdSection->x()),
 			0,
 			st::historyResizeWidth,
 			height());
@@ -3072,7 +3133,13 @@ void MainWidget::ensureFirstColumnResizeAreaCreated() {
 		return;
 	}
 	auto moveLeftCallback = [=](int globalLeft) {
-		const auto newWidth = globalLeft - mapToGlobal(QPoint(0, 0)).x();
+		const auto gap = Window::FloatingPanelsGap();
+		const auto shift = ResizeAreaShift(gap);
+		const auto newWidth = Core::App().settings().chatListOnRight()
+			? (mapToGlobal(QPoint(width(), 0)).x()
+				- globalLeft
+				- (gap ? (gap - shift) : st::historyResizeWidth))
+			: (globalLeft - shift - mapToGlobal(QPoint(0, 0)).x());
 		const auto newRatio = (newWidth < st::columnMinimalWidthLeft / 2)
 			? 0.
 			: float64(newWidth) / width();
@@ -3102,7 +3169,12 @@ void MainWidget::ensureThirdColumnResizeAreaCreated() {
 		return;
 	}
 	auto moveLeftCallback = [=](int globalLeft) {
-		auto newWidth = mapToGlobal(QPoint(width(), 0)).x() - globalLeft;
+		const auto gap = Window::FloatingPanelsGap();
+		const auto right = (_dialogs && Core::App().settings().chatListOnRight())
+			? (_dialogs->x() - gap)
+			: width();
+		auto newWidth = mapToGlobal(QPoint(right, 0)).x()
+			- (globalLeft + gap - ResizeAreaShift(gap));
 		_controller->columns().setThirdColumnWidth(newWidth);
 	};
 	auto moveFinishedCallback = [=] {

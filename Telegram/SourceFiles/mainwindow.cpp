@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/options.h"
 #include "boxes/connection_box.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "core/sandbox.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
@@ -36,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_theme_warning.h"
 #include "window/notifications_manager.h"
 #include "window/window_controller.h" // App::wnd.
+#include "window/window_floating_panels.h"
 #include "window/window_main_menu.h"
 #include "window/window_media_preview.h"
 #include "window/window_session_controller.h"
@@ -96,6 +98,15 @@ MainWindow::MainWindow(not_null<Window::Controller*> controller)
 	Ui::Emoji::Updated(
 	) | rpl::on_next([=] {
 		Ui::ForceFullRepaint(this);
+	}, lifetime());
+
+	_floatingPanels.create(bodyWidget());
+
+	rpl::merge(
+		Core::App().settings().chatListOnRightChanges() | rpl::to_empty,
+		Core::App().settings().floatingPanelsChanges() | rpl::to_empty
+	) | rpl::on_next([=] {
+		updateControlsGeometry();
 	}, lifetime());
 
 	setAttribute(Qt::WA_OpaquePaintEvent);
@@ -402,6 +413,12 @@ void MainWindow::showMainMenu() {
 	if (isHidden()) showFromTray();
 
 	ensureLayerCreated();
+	const auto gap = Window::FloatingPanelsGap();
+	_layer->setMainMenuPlacement({
+		.right = Core::App().settings().chatListOnRight(),
+		.skip = gap,
+		.radius = gap ? st::floatingPanelsRadius : 0,
+	});
 	_layer->showMainMenu(
 		object_ptr<Window::MainMenu>(body(), sessionController()),
 		anim::type::normal);
@@ -725,6 +742,7 @@ bool MainWindow::takeThirdSectionFromLayer() {
 }
 
 void MainWindow::fixOrder() {
+	_floatingPanels->raise();
 	if (_setupEmailLock) _setupEmailLock->raise();
 	if (_passcodeLock) _passcodeLock->raise();
 	if (_layer) _layer->raise();
@@ -768,27 +786,59 @@ void MainWindow::updateControlsGeometry() {
 	auto body = bodyWidget()->rect();
 	if (_passcodeLock) _passcodeLock->setGeometry(body);
 	if (_setupEmailLock) _setupEmailLock->setGeometry(body);
-	auto mainLeft = 0;
-	auto mainWidth = body.width();
+	const auto gap = Window::FloatingPanelsGap();
+	const auto inner = body.marginsRemoved({ gap, gap, gap, gap });
+	auto mainLeft = inner.x();
+	auto mainWidth = inner.width();
 	if (const auto session = sessionController()) {
 		if (const auto skip = session->filtersWidth()) {
-			mainLeft += skip;
-			mainWidth -= skip;
+			if (!Core::App().settings().chatListOnRight()) {
+				mainLeft += skip + gap;
+			}
+			mainWidth -= skip + gap;
 		}
 	}
 	if (_main) {
 		_main->setGeometry({
-			body.x() + mainLeft,
-			body.y(),
+			mainLeft,
+			inner.y(),
 			mainWidth,
-			body.height() });
+			inner.height() });
 	}
+	_floatingPanels->setGeometry(body);
+	updateFloatingPanels();
 	if (_intro) _intro->setGeometry(body);
 	if (_layer) _layer->setGeometry(body);
 	if (_mediaPreview) _mediaPreview->setGeometry(body);
 	if (_testingThemeWarning) _testingThemeWarning->setGeometry(body);
 
 	if (_main) _main->checkMainSectionToLayer();
+}
+
+void MainWindow::updateFloatingPanels() {
+	if (!_floatingPanels) {
+		return;
+	}
+	const auto session = sessionController();
+	const auto gap = Window::FloatingPanelsGap();
+	auto cards = std::vector<QRect>();
+	if (gap && session && _main && !_main->isHidden()) {
+		const auto shift = _main->pos();
+		for (const auto &card : _main->floatingCards()) {
+			cards.push_back(card.translated(shift));
+		}
+		if (const auto skip = session->filtersWidth()) {
+			const auto body = bodyWidget()->size();
+			const auto left = Core::App().settings().chatListOnRight()
+				? (body.width() - gap - skip)
+				: gap;
+			cards.push_back({ left, gap, skip, body.height() - 2 * gap });
+		}
+		_floatingPanels->setTheme(session->defaultChatTheme());
+	} else {
+		_floatingPanels->setTheme(nullptr);
+	}
+	_floatingPanels->setCards(std::move(cards));
 }
 
 void MainWindow::handleStartFiles(QStringList paths) {

@@ -29,6 +29,7 @@ class SectionMemento;
 struct SectionShow;
 class PasscodeLockWidget;
 class SetupEmailLockWidget;
+class FloatingPanels;
 namespace Theme {
 struct BackgroundUpdate;
 class WarningWidget;
@@ -122,6 +123,7 @@ public:
 	void hideMediaPreview();
 
 	void updateControlsGeometry() override;
+	void updateFloatingPanels();
 
 protected:
 	bool eventFilter(QObject *o, QEvent *e) override;
@@ -146,6 +148,7 @@ private:
 	object_ptr<Window::SetupEmailLockWidget> _setupEmailLock = { nullptr };
 	object_ptr<Intro::Widget> _intro = { nullptr };
 	object_ptr<MainWidget> _main = { nullptr };
+	object_ptr<Window::FloatingPanels> _floatingPanels = { nullptr };
 	base::unique_qptr<Ui::LayerStackWidget> _layer;
 	rpl::variable<bool> _boxShown = false;
 	rpl::variable<bool> _layerShown = false;

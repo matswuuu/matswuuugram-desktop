@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_news_settings.h"
 #include "apiwrap.h"
 #include "core/application.h"
+#include "core/core_settings.h"
 #include "data/components/sponsored_messages.h"
 #include "data/data_channel.h"
 #include "data/data_histories.h"
@@ -353,6 +354,10 @@ void NewsFeed::requestForYou(int limit) {
 
 void NewsFeed::requestAds(Fn<void(Data::SponsoredForNews&&)> done) {
 	if (_adsRequestId || _adsFinished || !_query.isEmpty()) {
+		return;
+	} else if (Core::App().settings().hideSponsoredMessages()) {
+		_adsFinished = true;
+		done(Data::SponsoredForNews());
 		return;
 	}
 	using Flag = MTPfeed_getSponsoredMessages::Flag;

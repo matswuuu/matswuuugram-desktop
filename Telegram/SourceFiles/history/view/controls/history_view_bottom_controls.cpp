@@ -30,11 +30,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/buttons.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "window/section_widget.h"
+#include "window/window_floating_panels.h"
 #include "window/window_session_controller.h"
 
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
+#include "styles/style_window.h"
 
 namespace HistoryView {
 
@@ -48,7 +52,8 @@ BottomControls::BottomControls(
 , _repliesRootId(descriptor.repliesRootId)
 , _topic(descriptor.topic)
 , _sublist(descriptor.sublist)
-, _mode(descriptor.mode) {
+, _mode(descriptor.mode)
+, _floating(_controller && Core::App().settings().floatingPanels()) {
 	setupButtons();
 	setupOpenChatButton();
 	setupAboutHiddenAuthor();
@@ -56,6 +61,40 @@ BottomControls::BottomControls(
 }
 
 BottomControls::~BottomControls() = default;
+
+const style::FlatButton &BottomControls::buttonStyle() const {
+	if (!_floating) {
+		return st::historyComposeButton;
+	}
+	struct Styles {
+		style::owned_color transparent = style::owned_color(Qt::transparent);
+		style::FlatButton button = st::historyComposeButton;
+	};
+	static const auto result = [] {
+		auto result = std::make_unique<Styles>();
+		result->button.bgColor = result->transparent.color();
+		result->button.overBgColor = result->transparent.color();
+		return result;
+	}();
+	return result->button;
+}
+
+QMargins BottomControls::floatingMargins() const {
+	return _floating ? st::floatingComposeMargins : QMargins();
+}
+
+void BottomControls::paintEvent(QPaintEvent *e) {
+	if (!_floating) {
+		return;
+	}
+	auto p = QPainter(this);
+	Window::PaintFloatingRoundedCard(
+		p,
+		_controller,
+		this,
+		rect().marginsRemoved(floatingMargins()),
+		st::floatingComposeRadius);
+}
 
 void BottomControls::setCanSendMessages(bool value) {
 	if (_canSendMessages == value) {
@@ -240,19 +279,19 @@ void BottomControls::setupButtons() {
 		_botStart = std::make_unique<Ui::FlatButton>(
 			this,
 			tr::lng_bot_start(tr::now, tr::upper),
-			st::historyComposeButton);
+			buttonStyle());
 		_joinChannel = std::make_unique<ChannelBarButton>(
 			this,
 			tr::lng_profile_join_channel(tr::now, tr::upper),
-			st::historyComposeButton);
+			buttonStyle());
 		_muteUnmute = std::make_unique<ChannelBarButton>(
 			this,
 			tr::lng_channel_mute(tr::now, tr::upper),
-			st::historyComposeButton);
+			buttonStyle());
 		_reportMessages = std::make_unique<Ui::FlatButton>(
 			this,
 			QString(),
-			st::historyComposeButton);
+			buttonStyle());
 		_unblock->hide();
 		_botStart->hide();
 		_joinChannel->hide();
@@ -297,7 +336,7 @@ void BottomControls::setupButtons() {
 		_joinGroup = std::make_unique<Ui::FlatButton>(
 			this,
 			QString(),
-			st::historyComposeButton);
+			buttonStyle());
 		_joinGroup->hide();
 		_joinGroup->setClickedCallback([=] {
 			_actionRequests.fire(BottomControlsAction::JoinGroup);
@@ -391,7 +430,7 @@ void BottomControls::setupOpenChatButton() {
 			: _sublist->sublistPeer()->isUser()
 			? tr::lng_saved_open_chat(tr::now)
 			: tr::lng_saved_open_group(tr::now)),
-		st::historyComposeButton);
+		buttonStyle());
 
 	_openChatButton->setClickedCallback([=] {
 		_controller->showPeerHistory(
@@ -533,9 +572,11 @@ void BottomControls::recomputeContentHeight() {
 		: isButtonActive()
 		? st::historyComposeButton.height
 		: 0;
-	resize(width(), h);
-	setVisible(h > 0);
-	_contentHeight = h;
+	const auto margins = floatingMargins();
+	const auto full = h ? (h + margins.top() + margins.bottom()) : 0;
+	resize(width(), full);
+	setVisible(full > 0);
+	_contentHeight = full;
 }
 
 bool BottomControls::isBotStart() const {
@@ -604,16 +645,19 @@ bool BottomControls::isChoosingTheme() const {
 
 void BottomControls::resizeEvent(QResizeEvent *e) {
 	RpWidget::resizeEvent(e);
-	const auto w = width();
+	const auto margins = floatingMargins();
+	const auto x = margins.left();
+	const auto y = margins.top();
+	const auto w = width() - margins.left() - margins.right();
 	if (_openChatButton) {
-		_openChatButton->setGeometry(0, 0, w, _openChatButton->height());
+		_openChatButton->setGeometry(x, y, w, _openChatButton->height());
 		return;
 	}
 	if (_aboutHiddenAuthor) {
-		_aboutHiddenAuthor->setGeometry(0, 0, w, st::historyUnblock.height);
+		_aboutHiddenAuthor->setGeometry(x, y, w, st::historyUnblock.height);
 		return;
 	}
-	const auto fullRect = QRect(0, 0, w, st::historyComposeButton.height);
+	const auto fullRect = QRect(x, y, w, st::historyComposeButton.height);
 	if (_botStart) {
 		_botStart->setGeometry(fullRect);
 	}

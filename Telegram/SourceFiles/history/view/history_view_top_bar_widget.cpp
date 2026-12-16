@@ -64,6 +64,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/unread_counter_format.h"
 #include "window/window_adaptive.h"
 #include "window/window_columns.h"
+#include "window/window_floating_panels.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
 
@@ -541,7 +542,10 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 		: -st::topBarHeight;
 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
 
-	p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
+	const auto bar = QRect(0, 0, width(), st::topBarHeight);
+	if (!Window::PaintFloatingCardBackground(p, _controller, this, bar)) {
+		p.fillRect(bar, st::topBarBg);
+	}
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
 		paintTopBar(p);

@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_theme.h"
 #include "window/section_memento.h"
 #include "window/window_controller.h"
+#include "window/window_floating_panels.h"
 #include "window/window_session_controller.h"
 #include "window/window_slide_animation.h"
 
@@ -342,9 +343,15 @@ void SectionWidget::PaintBackground(
 		not_null<Ui::ChatTheme*> theme,
 		not_null<QWidget*> widget,
 		QRect clip) {
+	const auto body = controller->widget()->bodyWidget();
+	const auto fixed = FloatingPanelsGap() && body->isAncestorOf(widget);
+	const auto fill = fixed
+		? body->size()
+		: QSize(widget->width(), controller->content()->height());
+	const auto shift = fixed
+		? widget->mapTo(body, QPoint())
+		: QPoint(0, -controller->content()->backgroundFromY());
 	if (const auto id = theme->background().giftId) {
-		const auto fillHeight = controller->content()->height();
-		const auto fill = QSize(widget->width(), fillHeight);
 		const auto &state = theme->backgroundState(fill);
 		const auto make = [&] {
 			return MakeWrappedEmoji<Ui::Text::LimitedLoopsEmoji>(
@@ -362,12 +369,13 @@ void SectionWidget::PaintBackground(
 		}
 	}
 
+	auto p = QPainter(widget);
+	p.translate(-shift);
 	PaintBackground(
+		p,
 		theme,
-		widget,
-		controller->content()->height(),
-		controller->content()->backgroundFromY(),
-		clip,
+		fill,
+		clip.translated(shift),
 		controller->isGifPausedAtLeastFor(GifPauseReason::Any));
 }
 

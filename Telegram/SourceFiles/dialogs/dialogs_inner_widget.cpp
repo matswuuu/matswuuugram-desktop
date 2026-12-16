@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/peer_list_box.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "core/core_settings.h"
 #include "core/file_utilities.h"
 #include "core/shortcuts.h"
 #include "core/ui_integration.h"
@@ -332,7 +333,12 @@ InnerWidget::InnerWidget(
 			.tag = { .surface = Api::EventSurface::ChatList },
 		}, start, duration);
 	})) {
-	setAttribute(Qt::WA_OpaquePaintEvent, true);
+	Core::App().settings().floatingPanelsValue(
+	) | rpl::on_next([=](bool floating) {
+		setAttribute(Qt::WA_OpaquePaintEvent, !floating);
+		_rowsScrollCache.setTransparent(floating);
+		update();
+	}, lifetime());
 	setAccessibleName(tr::lng_recent_chats(tr::now));
 
 	_communityViewable.setRepaint([=] { update(); });
@@ -1370,7 +1376,13 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 							row->userpicView())
 						: std::pair<uint64, uint64>();
 					if (!cached.badge.isEmpty()) {
-						q.fillRect(cached.badge, st::dialogsBg);
+						if (image.hasAlphaChannel()) {
+							q.setCompositionMode(
+								QPainter::CompositionMode_Source);
+							q.fillRect(cached.badge, Qt::transparent);
+						} else {
+							q.fillRect(cached.badge, st::dialogsBg);
+						}
 					}
 					_cachedRows[cacheKey] = std::move(cached);
 				});
@@ -2206,6 +2218,9 @@ void InnerWidget::paintPeerSearchResult(
 }
 
 QBrush InnerWidget::currentBg() const {
+	if (Core::App().settings().floatingPanels()) {
+		return QBrush();
+	}
 	return anim::brush(
 		st::dialogsBg,
 		st::dialogsBgOver,

@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_columns.h"
 #include "window/window_controller.h"
 #include "window/window_filters_menu.h"
+#include "window/window_floating_panels.h"
 #include "window/window_separate_id.h"
 //#include "history/view/reactions/history_view_reactions_button.h"
 #include "api/api_blocked_peers.h"
@@ -2905,7 +2906,11 @@ int SessionController::minimalThreeColumnWidth() const {
 auto SessionController::computeColumnLayout() const -> ColumnLayout {
 	auto layout = Adaptive::WindowLayout::OneColumn;
 
-	auto bodyWidth = widget()->bodyWidget()->width() - filtersWidth();
+	const auto gap = FloatingPanelsGap();
+	auto bodyWidth = widget()->bodyWidget()->width()
+		- filtersWidth()
+		- (filtersWidth() ? gap : 0)
+		- 2 * gap;
 	auto dialogsWidth = 0, chatWidth = 0, thirdWidth = 0;
 
 	auto useOneColumnLayout = [&] {

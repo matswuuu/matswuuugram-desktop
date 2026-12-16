@@ -42,6 +42,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
 #include "window/window_filters_favorite.h"
+#include "window/window_floating_panels.h"
 #include "window/window_main_menu.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
@@ -147,10 +148,16 @@ void FiltersMenu::setup() {
 		p.drawRect(clip);
 	}, _outer.lifetime());
 
-	_parent->heightValue(
-	) | rpl::on_next([=](int height) {
+	rpl::combine(
+		_parent->sizeValue(),
+		Core::App().settings().chatListOnRightValue(),
+		Core::App().settings().floatingPanelsValue()
+	) | rpl::on_next([=](QSize size, bool right, bool) {
+		const auto gap = FloatingPanelsGap();
 		const auto width = st::windowFiltersWidth;
-		_outer.setGeometry({ 0, 0, width, height });
+		const auto height = size.height() - 2 * gap;
+		const auto left = right ? (size.width() - width - gap) : gap;
+		_outer.setGeometry({ left, gap, width, height });
 		_menu.resizeToWidth(width);
 		_menu.move(0, 0);
 		_scroll.setGeometry(

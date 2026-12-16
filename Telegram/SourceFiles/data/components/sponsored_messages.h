@@ -261,6 +261,7 @@ private:
 
 	rpl::event_stream<FullMsgId> _itemRemoved;
 
+	rpl::lifetime _settingsLifetime;
 	rpl::lifetime _lifetime;
 
 };

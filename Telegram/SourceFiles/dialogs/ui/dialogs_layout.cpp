@@ -8,6 +8,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/dialogs_layout.h"
 
 #include "base/options.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "core/ui_integration.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_channel.h"
@@ -496,12 +498,32 @@ void PaintRow(
 	if (swipeTranslation) {
 		p.translate(swipeMirrored ? swipeTranslation : -swipeTranslation, 0);
 	}
-	p.fillRect(geometry, bg);
+	const auto rounded = Core::App().settings().floatingPanels()
+		? geometry.marginsRemoved(st::dialogsRowRoundedMargins)
+		: QRect();
+	if (!rounded.isEmpty() && (context.active || context.selected)) {
+		const auto radius = st::dialogsRowRoundedRadius;
+		p.fillRect(geometry, context.currentBg);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(bg);
+		p.drawRoundedRect(rounded, radius, radius);
+	} else {
+		p.fillRect(geometry, bg);
+	}
 	if (!(flags & Flag::TopicJumpRipple)) {
 		auto ripple = context.active
 			? st::dialogsRippleBgActive
 			: st::dialogsRippleBg;
+		p.save();
+		if (!rounded.isEmpty()) {
+			const auto radius = st::dialogsRowRoundedRadius;
+			auto path = QPainterPath();
+			path.addRoundedRect(rounded, radius, radius);
+			p.setClipPath(path, Qt::IntersectClip);
+		}
 		row->paintRipple(p, 0, 0, context.width, &ripple->c);
+		p.restore();
 	}
 
 	if (flags & Flag::SavedMessages) {

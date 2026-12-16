@@ -63,6 +63,7 @@ private:
 	bool eventHook(QEvent *event) override;
 	void paintEvent(QPaintEvent *e) override;
 	void resizeEvent(QResizeEvent *e) override;
+	void setupFloatingCard();
 	void hideEvent(QHideEvent *e) override;
 
 	void doSetInnerFocus() override {

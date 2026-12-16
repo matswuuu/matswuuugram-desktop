@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_single_message_search.h"
 #include "apiwrap.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "data/data_session.h"
 #include "dialogs/ui/chat_search_in.h" // IsHashOrCashtagSearchQuery
 #include "main/main_session.h"
@@ -43,6 +45,10 @@ void PeerSearch::request(
 		return;
 	}
 	auto &cache = _cache[_query];
+	if (Core::App().settings().hideSponsoredMessages()) {
+		cache.sponsoredReady = true;
+		cache.result.sponsored.clear();
+	}
 	if (cache.peersReady && cache.sponsoredReady) {
 		finish(cache.result);
 		return;
@@ -54,11 +60,13 @@ void PeerSearch::request(
 	}
 	cache.requested = true;
 	cache.result.query = _query;
-	if (_type != Type::WithSponsored
-		|| _query.size() < kMinSponsoredQueryLength) {
-		cache.sponsoredReady = true;
-	} else {
-		requestSponsored();
+	if (!cache.sponsoredReady) {
+		if (_type != Type::WithSponsored
+			|| _query.size() < kMinSponsoredQueryLength) {
+			cache.sponsoredReady = true;
+		} else {
+			requestSponsored();
+		}
 	}
 	requestPeers();
 }
@@ -153,7 +161,11 @@ void PeerSearch::finishSponsored(
 
 	auto &cache = _cache[*query];
 	cache.sponsoredReady = true;
-	cache.result.sponsored = std::move(result.sponsored);
+	if (Core::App().settings().hideSponsoredMessages()) {
+		cache.result.sponsored.clear();
+	} else {
+		cache.result.sponsored = std::move(result.sponsored);
+	}
 	if (cache.peersReady && _query == *query) {
 		finish(cache.result);
 	}

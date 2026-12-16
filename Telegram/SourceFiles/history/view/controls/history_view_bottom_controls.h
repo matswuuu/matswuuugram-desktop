@@ -23,6 +23,10 @@ namespace Window {
 class SessionController;
 } // namespace Window
 
+namespace style {
+struct FlatButton;
+} // namespace style
+
 namespace Ui {
 class FlatButton;
 class IconButton;
@@ -113,6 +117,9 @@ private:
 	[[nodiscard]] bool isChoosingTheme() const;
 
 	void resizeEvent(QResizeEvent *e) override;
+	void paintEvent(QPaintEvent *e) override;
+	[[nodiscard]] const style::FlatButton &buttonStyle() const;
+	[[nodiscard]] QMargins floatingMargins() const;
 
 	Window::SessionController * const _controller = nullptr;
 	History * const _history = nullptr;
@@ -121,6 +128,7 @@ private:
 	Data::ForumTopic *_topic = nullptr;
 	Data::SavedSublist * const _sublist = nullptr;
 	const BottomControlsMode _mode = BottomControlsMode::History;
+	const bool _floating = false;
 
 	std::unique_ptr<Ui::FlatButton> _unblock;
 	std::unique_ptr<Ui::FlatButton> _botStart;

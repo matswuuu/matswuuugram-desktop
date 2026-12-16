@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/message_field.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "core/core_settings.h"
 #include "core/shortcuts.h"
 #include "core/update_checker.h"
 #include "data/components/recent_peers.h"
@@ -95,6 +96,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_columns.h"
 #include "window/window_connecting_widget.h"
 #include "window/window_controller.h"
+#include "window/window_floating_panels.h"
 #include "window/window_main_menu.h"
 #include "window/window_session_controller.h"
 #include "window/window_slide_animation.h"
@@ -608,15 +610,20 @@ Widget::Widget(
 	setupTouchChatPreview();
 
 	const auto overscrollBg = [=] {
-		return anim::color(
-			st::dialogsBg,
-			st::dialogsBgOver,
-			_childListShown.current());
+		return Core::App().settings().floatingPanels()
+			? QColor(Qt::transparent)
+			: anim::color(
+				st::dialogsBg,
+				st::dialogsBgOver,
+				_childListShown.current());
 	};
 	_scroll->setOverscrollBg(overscrollBg());
-	style::PaletteChanged(
+	rpl::merge(
+		style::PaletteChanged(),
+		Core::App().settings().floatingPanelsChanges() | rpl::to_empty
 	) | rpl::on_next([=] {
 		_scroll->setOverscrollBg(overscrollBg());
+		update();
 	}, lifetime());
 
 	if (_layout != Layout::Child) {
@@ -5044,10 +5051,16 @@ void Widget::paintEvent(QPaintEvent *e) {
 		_showAnimation->paintContents(p);
 		return;
 	}
-	const auto bg = anim::brush(
-		st::dialogsBg,
-		st::dialogsBgOver,
-		_childListShown.current());
+	const auto bg = Window::PaintFloatingCardBackground(
+		p,
+		controller(),
+		this,
+		r)
+		? QBrush()
+		: anim::brush(
+			st::dialogsBg,
+			st::dialogsBgOver,
+			_childListShown.current());
 	auto above = QRect(0, 0, width(), _scroll->y());
 	if (above.intersects(r)) {
 		p.fillRect(above.intersected(r), bg);

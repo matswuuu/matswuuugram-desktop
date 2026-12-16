@@ -134,6 +134,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "webrtc/webrtc_environment.h"
 #include "window/window_adaptive.h"
 #include "window/window_columns.h"
+#include "window/window_floating_panels.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
 
@@ -143,9 +144,25 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_credits.h"
 #include "styles/style_iv.h"
 #include "styles/style_layers.h"
+#include "styles/style_window.h"
 
 namespace HistoryView {
 namespace {
+
+struct FloatingComposeStyles {
+	style::owned_color transparent = style::owned_color(Qt::transparent);
+	style::ComposeControls st = st::defaultComposeControls;
+};
+
+[[nodiscard]] const style::ComposeControls &FloatingComposeStyle() {
+	static const auto result = [] {
+		auto result = std::make_unique<FloatingComposeStyles>();
+		result->st.field.textBg = result->transparent.color();
+		result->st.emoji.bg = result->transparent.color();
+		return result;
+	}();
+	return result->st;
+}
 
 constexpr auto kSaveDraftTimeout = crl::time(1000);
 constexpr auto kSaveDraftAnywayTimeout = 5 * crl::time(1000);
@@ -1220,6 +1237,10 @@ ComposeControls::ComposeControls(
 	ComposeControlsDescriptor descriptor)
 : _st(descriptor.stOverride
 	? *descriptor.stOverride
+	: (descriptor.regularWindow
+		&& descriptor.mode == Mode::Normal
+		&& Core::App().settings().floatingPanels())
+	? FloatingComposeStyle()
 	: st::defaultComposeControls)
 , _features(descriptor.features)
 , _parent(parent)
@@ -1768,6 +1789,9 @@ PeerData *ComposeControls::sendAsPeer() const {
 }
 
 void ComposeControls::move(int x, int y) {
+	const auto margins = floatingMargins();
+	x += margins.left();
+	y += margins.top();
 	_wrap->move(x, y);
 	if (_writeRestricted) {
 		_writeRestricted->move(x, y);
@@ -1775,6 +1799,8 @@ void ComposeControls::move(int x, int y) {
 }
 
 void ComposeControls::resizeToWidth(int width) {
+	const auto margins = floatingMargins();
+	width -= margins.left() + margins.right();
 	_wrap->resizeToWidth(width);
 	if (_writeRestricted) {
 		_writeRestricted->resizeToWidth(width);
@@ -1790,18 +1816,22 @@ void ComposeControls::setAutocompleteBoundingRect(QRect rect) {
 
 rpl::producer<int> ComposeControls::height() const {
 	using namespace rpl::mappers;
+	const auto margins = floatingMargins();
+	const auto add = margins.top() + margins.bottom();
 	return rpl::conditional(
 		rpl::combine(
 			_writeRestriction.value(),
 			_hidden.value()) | rpl::map(!_1 && !_2),
 		_wrap->heightValue(),
-		rpl::single(_st.attach.height));
+		rpl::single(_st.attach.height)) | rpl::map(_1 + add);
 }
 
 int ComposeControls::heightCurrent() const {
-	return (_writeRestriction.current() || _hidden.current())
-		? _st.attach.height
-		: _wrap->height();
+	const auto margins = floatingMargins();
+	return margins.top() + margins.bottom()
+		+ ((_writeRestriction.current() || _hidden.current())
+			? _st.attach.height
+			: _wrap->height());
 }
 
 int ComposeControls::fieldHeightCurrent() const {
@@ -3056,7 +3086,7 @@ void ComposeControls::init() {
 	_wrap->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
 		auto p = QPainter(_wrap.get());
-		paintBackground(p, _wrap->rect(), clip);
+		paintBackground(p, _wrap.get(), _wrap->rect(), clip);
 	}, _wrap->lifetime());
 
 
@@ -4687,7 +4717,11 @@ void ComposeControls::initWriteRestriction() {
 		_writeRestricted->width(),
 		_st.send.inner.height);
 	const auto background = [=](QPainter &p, QRect clip) {
-		paintBackground(p, _writeRestricted->rect(), clip);
+		paintBackground(
+			p,
+			_writeRestricted.get(),
+			_writeRestricted->rect(),
+			clip);
 	};
 	SetupRestrictionView(
 		_writeRestricted.get(),
@@ -6062,8 +6096,28 @@ void ComposeControls::updateAttachBotsMenu() {
 	}, _attachBotsMenu->lifetime());
 }
 
-void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
-	if (_backgroundRect) {
+bool ComposeControls::floating() const {
+	return (&_st == &FloatingComposeStyle());
+}
+
+QMargins ComposeControls::floatingMargins() const {
+	return floating() ? st::floatingComposeMargins : QMargins();
+}
+
+void ComposeControls::paintBackground(
+		QPainter &p,
+		not_null<QWidget*> widget,
+		QRect full,
+		QRect clip) {
+	if (floating()) {
+		Window::PaintFloatingRoundedCard(
+			p,
+			_regularWindow,
+			widget,
+			full,
+			st::floatingComposeRadius);
+		return;
+	} else if (_backgroundRect) {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setBrush(_st.bg);
 		p.setPen(Qt::NoPen);

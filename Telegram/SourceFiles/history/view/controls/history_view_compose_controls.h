@@ -433,7 +433,13 @@ private:
 	bool updateReplaceMediaButton();
 	void startMediaReplace();
 	void updateOuterGeometry(QRect rect);
-	void paintBackground(QPainter &p, QRect full, QRect clip);
+	void paintBackground(
+		QPainter &p,
+		not_null<QWidget*> widget,
+		QRect full,
+		QRect clip);
+	[[nodiscard]] bool floating() const;
+	[[nodiscard]] QMargins floatingMargins() const;
 
 	[[nodiscard]] auto baseSendButtonType() const;
 	[[nodiscard]] auto computeSendButtonType() const;

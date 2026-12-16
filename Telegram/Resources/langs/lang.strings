@@ -820,6 +820,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_bg_show_all" = "Show all themes";
 "lng_settings_bg_tile" = "Tile background";
 "lng_settings_adaptive_wide" = "Adaptive layout for wide screens";
+"lng_settings_chat_list_on_right" = "Show chat list on the right";
+"lng_settings_matswuuugram" = "Matswuuugram";
+"lng_settings_hide_sponsored" = "Hide sponsored messages";
+"lng_settings_floating_panels" = "Floating rounded panels";
 
 "lng_settings_section_call_settings" = "Call Settings";
 "lng_settings_call_camera" = "Camera";

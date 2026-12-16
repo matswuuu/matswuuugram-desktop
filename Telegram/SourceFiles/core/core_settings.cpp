@@ -1198,6 +1198,9 @@ void Settings::addFromSerialized(
 		return;
 	}
 	_adaptiveForWide = (adaptiveForWide == 1);
+	_chatListOnRight = readPref<bool>(kChatListOnRightKey);
+	_hideSponsoredMessages = readPref<bool>(kHideSponsoredMessagesKey);
+	_floatingPanels = !readPref<bool>(kFloatingPanelsDisabledKey);
 	_moderateModeEnabled = (moderateModeEnabled == 1);
 	_songVolume = std::clamp(songVolume / 1e6, 0., 1.);
 	_videoVolume = std::clamp(videoVolume / 1e6, 0., 1.);
@@ -1931,6 +1934,7 @@ void Settings::resetOnLastLogout() {
 	if (srDisabled) {
 		writePref<bool>(kScreenReaderModeDisabledKey, true);
 	}
+	_chatListOnRight = false;
 	_ivZoom = 0;
 	_recordVideoMessages = false;
 	_videoQuality = {};

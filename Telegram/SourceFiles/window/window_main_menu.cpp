@@ -64,6 +64,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_panel.h"
 #include "window/themes/window_theme.h"
 #include "window/window_controller.h"
+#include "window/window_floating_panels.h"
 #include "window/window_main_menu_helpers.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
@@ -464,6 +465,7 @@ MainMenu::MainMenu(
 	}
 
 	setupSwipe();
+	setupFloatingCard();
 }
 
 MainMenu::~MainMenu() = default;
@@ -635,7 +637,32 @@ void MainMenu::setupSetEmojiStatus() {
 }
 
 void MainMenu::parentResized() {
-	resize(st::mainMenuWidth, parentWidget()->height());
+	const auto gap = FloatingPanelsGap();
+	resize(st::mainMenuWidth, parentWidget()->height() - 2 * gap);
+}
+
+void MainMenu::setupFloatingCard() {
+	if (!FloatingPanelsGap()) {
+		return;
+	}
+	const auto outline = Ui::CreateChild<Ui::RpWidget>(this);
+	outline->setAttribute(Qt::WA_TransparentForMouseEvents);
+	outline->show();
+	outline->paintRequest() | rpl::on_next([=] {
+		auto p = QPainter(outline);
+		PaintFloatingCardOutline(
+			p,
+			outline->rect(),
+			st::floatingPanelsRadius);
+	}, outline->lifetime());
+	sizeValue() | rpl::on_next([=](QSize size) {
+		const auto radius = st::floatingPanelsRadius;
+		auto path = QPainterPath();
+		path.addRoundedRect(QRect(QPoint(), size), radius, radius);
+		setMask(QRegion(path.toFillPolygon().toPolygon()));
+		outline->setGeometry(QRect(QPoint(), size));
+		outline->raise();
+	}, outline->lifetime());
 }
 
 void MainMenu::showFinished() {

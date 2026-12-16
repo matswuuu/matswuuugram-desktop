@@ -41,7 +41,14 @@ public:
 			p.drawImage(0, 0, i->second);
 			return;
 		}
-		auto image = QImage(physicalSize, QImage::Format_RGB32);
+		auto image = QImage(
+			physicalSize,
+			(_transparent
+				? QImage::Format_ARGB32_Premultiplied
+				: QImage::Format_RGB32));
+		if (_transparent) {
+			image.fill(Qt::transparent);
+		}
 		image.setDevicePixelRatio(ratio);
 		paintToImage(image);
 		p.drawImage(0, 0, image);
@@ -52,6 +59,12 @@ public:
 
 	void invalidate(uint64 rowId);
 	void clear();
+	void setTransparent(bool transparent) {
+		if (_transparent != transparent) {
+			_transparent = transparent;
+			clear();
+		}
+	}
 
 private:
 	static constexpr auto kLimit = 256;
@@ -61,6 +74,7 @@ private:
 	base::Timer _stopTimer;
 	int64 _memory = 0;
 	bool _scrolling = false;
+	bool _transparent = false;
 
 };
 

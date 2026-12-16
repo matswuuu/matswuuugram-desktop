@@ -89,6 +89,8 @@ dialogsDateFont: font(13px);
 dialogsDateSkip: 5px;
 
 dialogsRowHeight: 62px;
+dialogsRowRoundedMargins: margins(6px, 2px, 6px, 2px);
+dialogsRowRoundedRadius: 12px;
 dialogsFilterPadding: point(7px, 7px);
 dialogsFilterSkip: 4px;
 

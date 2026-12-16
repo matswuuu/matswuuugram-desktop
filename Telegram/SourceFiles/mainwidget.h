@@ -141,6 +141,9 @@ public:
 	[[nodiscard]] Ui::ChatTheme *customChatTheme() const;
 
 	int backgroundFromY() const;
+	[[nodiscard]] const std::vector<QRect> &floatingCards() const {
+		return _floatingCards;
+	}
 	void showSection(
 		std::shared_ptr<Window::SectionMemento> memento,
 		const SectionShow &params);
@@ -397,6 +400,7 @@ private:
 	int _callTopBarHeight = 0;
 	int _exportTopBarHeight = 0;
 	int _contentScrollAddToY = 0;
+	std::vector<QRect> _floatingCards;
 
 	struct SettingBackground;
 	std::unique_ptr<SettingBackground> _background;

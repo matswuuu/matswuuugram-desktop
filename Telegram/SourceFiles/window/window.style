@@ -47,6 +47,17 @@ columnMaximalWidthThird: 392px;
 
 adaptiveChatWideWidth: 880px;
 
+floatingPanelsGap: 10px;
+floatingPanelsRadius: 16px;
+floatingPanelsBlur: 12px;
+floatingComposeMargins: margins(10px, 6px, 10px, 10px);
+floatingComposeRadius: 14px;
+floatingPanelsShadow: BoxShadow {
+	blurRadius: 12px;
+	offset: point(0px, 6px);
+	opacity: 0.55;
+}
+
 notifyBorder: windowShadowFgFallback;
 notifyBorderWidth: 1px;
 notifySlowHide: 4000;
