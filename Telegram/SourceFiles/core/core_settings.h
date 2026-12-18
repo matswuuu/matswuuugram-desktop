@@ -44,6 +44,8 @@ inline constexpr auto kHideSponsoredMessagesKey
 	= "hide-sponsored-messages"_cs;
 inline constexpr auto kFloatingPanelsDisabledKey
 	= "floating-panels-disabled"_cs;
+inline constexpr auto kHideTypingIndicatorKey
+	= "hide-typing-indicator"_cs;
 
 struct WindowPosition {
 	int32 moncrc = 0;
@@ -210,6 +212,13 @@ public:
 	void setFloatingPanels(bool value) {
 		writePref<bool>(kFloatingPanelsDisabledKey, !value);
 		_floatingPanels = value;
+	}
+	[[nodiscard]] bool hideTypingIndicator() const {
+		return _hideTypingIndicator;
+	}
+	void setHideTypingIndicator(bool value) {
+		writePref<bool>(kHideTypingIndicatorKey, value);
+		_hideTypingIndicator = value;
 	}
 	[[nodiscard]] bool moderateModeEnabled() const {
 		return _moderateModeEnabled;
@@ -1123,6 +1132,7 @@ private:
 	rpl::variable<bool> _chatListOnRight = false;
 	rpl::variable<bool> _hideSponsoredMessages = false;
 	rpl::variable<bool> _floatingPanels = true;
+	bool _hideTypingIndicator = false;
 	bool _moderateModeEnabled = false;
 	rpl::variable<float64> _songVolume = kDefaultVolume;
 	rpl::variable<float64> _videoVolume = kDefaultVolume;

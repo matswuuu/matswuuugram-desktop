@@ -493,7 +493,8 @@ QSize Document::countOptimalSize() {
 		const auto transcribes = &session->api().transcribes();
 		const auto media = _parent->data()->media();
 		const auto restricted = !session->premium()
-			&& !transcribes->onDevice(_realParent);
+			&& !transcribes->onDevice(_realParent)
+			&& !transcribes->groq(_realParent);
 		if ((media && media->ttlSeconds())
 			|| IsHostedInstantViewMedia(_parent)
 			|| _realParent->isScheduled()

@@ -9,6 +9,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "apiwrap.h"
 #include "base/unixtime.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "data/data_peer.h"
 #include "data/data_peer_values.h"
 #include "data/data_user.h"
@@ -72,7 +74,9 @@ void SendProgressManager::update(
 		return;
 	}
 
-	const auto doing = (progress >= 0);
+	const auto hidden = (type == SendProgressType::Typing)
+		&& Core::App().settings().hideTypingIndicator();
+	const auto doing = (progress >= 0) && !hidden;
 	const auto key = Key{ history, topMsgId, type };
 	if (updated(key, doing)) {
 		cancel(history, topMsgId, type);

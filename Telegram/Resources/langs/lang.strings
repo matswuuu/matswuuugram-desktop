@@ -824,6 +824,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_matswuuugram" = "Matswuuugram";
 "lng_settings_hide_sponsored" = "Hide sponsored messages";
 "lng_settings_floating_panels" = "Floating rounded panels";
+"lng_settings_hide_typing" = "Hide typing indicator";
+"lng_settings_groq_api_key" = "Groq API key";
+"lng_settings_groq_api_key_placeholder" = "Paste the key from console.groq.com";
+"lng_settings_groq_api_key_unset" = "Not set";
 
 "lng_settings_section_call_settings" = "Call Settings";
 "lng_settings_call_camera" = "Camera";
@@ -6980,6 +6984,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_audio_transcribe_trials_left#one" = "You have {count} free transcription left until {date}.";
 "lng_audio_transcribe_trials_left#other" = "You have {count} free transcriptions left until {date}.";
 "lng_audio_transcribe_trials_over" = "You have used all your free transcriptions this week. Wait until {date} to use it again or subscribe to {link} now.";
+"lng_groq_transcribe_failed" = "Groq transcription failed: {error}";
 
 "lng_rights_edit_admin" = "Admin rights";
 "lng_rights_edit_admin_header" = "What can this admin do?";

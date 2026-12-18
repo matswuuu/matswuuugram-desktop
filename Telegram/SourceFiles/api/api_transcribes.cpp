@@ -9,8 +9,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
+#include "core/file_location.h"
 #include "data/data_channel.h"
 #include "data/data_document.h"
+#include "data/data_document_media.h"
+#include "data/data_file_origin.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "history/history.h"
@@ -27,6 +30,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "spellcheck/spellcheck_types.h"
 #include "ui/layers/generic_box.h"
 #include "window/window_session_controller.h"
+
+#include <gsl/util>
+#include <QtCore/QFile>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QJsonParseError>
+#include <QtCore/QUrl>
+#include <QtNetwork/QHttpMultiPart>
+#include <QtNetwork/QNetworkReply>
+#include <QtNetwork/QNetworkRequest>
 
 namespace Api {
 namespace {
@@ -159,7 +172,9 @@ void Transcribes::toggle(not_null<HistoryItem*> item) {
 	const auto id = item->fullId();
 	auto i = _map.find(id);
 	if (i == _map.end()) {
-		if (onDevice(item)) {
+		if (groq(item)) {
+			transcribeWithGroq(item);
+		} else if (onDevice(item)) {
 			transcribeLocally(item);
 		} else {
 			load(item);
@@ -206,6 +221,14 @@ const Transcribes::Entry &Transcribes::entry(
 
 bool Transcribes::onDevice(not_null<HistoryItem*> item) const {
 	if (!_onDevice) {
+		return false;
+	}
+	const auto document = ItemDocument(item);
+	return document && document->isVoiceMessage();
+}
+
+bool Transcribes::groq(not_null<HistoryItem*> item) const {
+	if (Speech::GroqApiKey().isEmpty()) {
 		return false;
 	}
 	const auto document = ItemDocument(item);
@@ -363,6 +386,173 @@ void Transcribes::localFinished(
 	}
 }
 
+void Transcribes::transcribeWithGroq(not_null<HistoryItem*> item) {
+	if (!item->isHistoryEntry() || item->isLocal()) {
+		return;
+	}
+	const auto document = ItemDocument(item);
+	if (!document
+		|| !document->isVoiceMessage()
+		|| Speech::GroqApiKey().isEmpty()) {
+		return;
+	} else if (const auto previous = _groqId) {
+		forget(previous);
+		requestResize(previous);
+	}
+	const auto id = item->fullId();
+	auto &entry = _map.emplace(id).first->second;
+	entry.shown = true;
+	entry.pending = true;
+	entry.failed = false;
+	entry.toolong = false;
+	entry.unrecognized = false;
+	entry.result.clear();
+	entry.units.clear();
+	_groqId = id;
+	_groqDocument = document;
+	_groqMedia = document->createMediaView();
+	if (!_groqMedia->loaded(true) && !document->loading()) {
+		document->save(Data::FileOrigin(id), QString());
+	}
+	checkGroqLoaded();
+}
+
+void Transcribes::checkGroqLoaded() {
+	if (!_groqMedia || !_groqDocument) {
+		return;
+	} else if (_groqMedia->loaded(true)) {
+		_groqLoad.destroy();
+		sendGroqRequest();
+	} else if (!_groqDocument->loading()) {
+		groqFinished(_groqId, QString(), QString());
+	} else if (!_groqLoad) {
+		_groqDocument->owner().documentLoadProgress(
+		) | rpl::filter([=](not_null<DocumentData*> document) {
+			return (document == _groqDocument);
+		}) | rpl::on_next([=] {
+			checkGroqLoaded();
+		}, _groqLoad);
+	}
+}
+
+void Transcribes::sendGroqRequest() {
+	const auto id = _groqId;
+	const auto document = _groqDocument;
+	auto bytes = _groqMedia ? _groqMedia->bytes() : QByteArray();
+	if (bytes.isEmpty()) {
+		const auto location = document->location(true);
+		if (location.accessEnable()) {
+			const auto guard = gsl::finally([&] {
+				location.accessDisable();
+			});
+			auto file = QFile(location.name());
+			if (file.open(QIODevice::ReadOnly)) {
+				bytes = file.readAll();
+			}
+		}
+	}
+	_groqMedia = nullptr;
+	_groqLoad.destroy();
+	const auto key = Speech::GroqApiKey();
+	if (bytes.isEmpty() || key.isEmpty()) {
+		groqFinished(id, QString(), QString());
+		return;
+	}
+
+	auto multipart = std::make_unique<QHttpMultiPart>(
+		QHttpMultiPart::FormDataType);
+
+	auto filePart = QHttpPart();
+	filePart.setHeader(QNetworkRequest::ContentTypeHeader, u"audio/ogg"_q);
+	filePart.setHeader(
+		QNetworkRequest::ContentDispositionHeader,
+		u"form-data; name=\"file\"; filename=\"voice.ogg\""_q);
+	filePart.setBody(bytes);
+	multipart->append(filePart);
+
+	auto modelPart = QHttpPart();
+	modelPart.setHeader(
+		QNetworkRequest::ContentDispositionHeader,
+		u"form-data; name=\"model\""_q);
+	modelPart.setBody("whisper-large-v3-turbo");
+	multipart->append(modelPart);
+
+	auto request = QNetworkRequest(
+		QUrl(u"https://api.groq.com/openai/v1/audio/transcriptions"_q));
+	request.setRawHeader("Authorization", "Bearer " + key.toUtf8());
+	request.setTransferTimeout(60000);
+
+	const auto raw = multipart.get();
+	const auto reply = _network.post(request, multipart.release());
+	raw->setParent(reply);
+	QObject::connect(reply, &QNetworkReply::finished, reply, [=] {
+		const auto body = reply->readAll();
+		const auto error = reply->error();
+		const auto errorText = reply->errorString();
+		reply->deleteLater();
+		if (error != QNetworkReply::NoError) {
+			const auto parsed = QJsonDocument::fromJson(body);
+			const auto server = parsed.isObject()
+				? parsed.object().value(u"error"_q
+					).toObject().value(u"message"_q).toString()
+				: QString();
+			groqFinished(
+				id,
+				QString(),
+				server.isEmpty() ? errorText : server);
+			return;
+		}
+		auto parseError = QJsonParseError();
+		const auto parsed = QJsonDocument::fromJson(body, &parseError);
+		const auto text = (parseError.error == QJsonParseError::NoError)
+			&& parsed.isObject()
+			? parsed.object().value(u"text"_q).toString().trimmed()
+			: QString();
+		if (text.isEmpty()) {
+			groqFinished(id, QString(), QString::fromUtf8(body).mid(0, 200));
+		} else {
+			groqFinished(id, text, QString());
+		}
+	});
+}
+
+void Transcribes::groqFinished(
+		FullMsgId id,
+		const QString &text,
+		const QString &error) {
+	if (_groqId == id) {
+		_groqId = FullMsgId();
+		_groqDocument = nullptr;
+		_groqMedia = nullptr;
+		_groqLoad.destroy();
+	}
+	const auto i = _map.find(id);
+	if (i == _map.end()) {
+		return;
+	}
+	auto &entry = i->second;
+	entry.pending = false;
+	if (text.isEmpty()) {
+		entry.failed = true;
+		if (!error.isEmpty()) {
+			if (const auto item = _session->data().message(id)) {
+				const auto peer = item->history()->peer;
+				if (const auto window
+					= peer->session().tryResolveWindow(peer)) {
+					window->showToast(tr::lng_groq_transcribe_failed(
+						tr::now,
+						lt_error,
+						error.mid(0, 200)));
+				}
+			}
+		}
+	} else {
+		entry.result = text;
+		entry.unrecognized = false;
+	}
+	requestResize(id);
+}
+
 void Transcribes::setOnDevice(bool onDevice) {
 	if (_onDevice == onDevice) {
 		return;
@@ -399,6 +589,12 @@ void Transcribes::forget(FullMsgId id) {
 	if (_localId == id) {
 		_localId = FullMsgId();
 		_local = nullptr;
+	}
+	if (_groqId == id) {
+		_groqId = FullMsgId();
+		_groqDocument = nullptr;
+		_groqMedia = nullptr;
+		_groqLoad.destroy();
 	}
 }
 

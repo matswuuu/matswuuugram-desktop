@@ -10,7 +10,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/sender.h"
 #include "spellcheck/spellcheck_types.h"
 
+#include <QtNetwork/QNetworkAccessManager>
+
 class ApiWrap;
+class DocumentData;
+
+namespace Data {
+class DocumentMedia;
+} // namespace Data
 
 namespace Main {
 class Session;
@@ -61,6 +68,7 @@ public:
 	void toggle(not_null<HistoryItem*> item);
 	[[nodiscard]] const Entry &entry(not_null<HistoryItem*> item) const;
 	[[nodiscard]] bool onDevice(not_null<HistoryItem*> item) const;
+	[[nodiscard]] bool groq(not_null<HistoryItem*> item) const;
 
 	void toggleSummary(not_null<HistoryItem*> item);
 	[[nodiscard]] const SummaryEntry &summary(
@@ -82,6 +90,10 @@ private:
 	void load(not_null<HistoryItem*> item);
 	void transcribeLocally(not_null<HistoryItem*> item);
 	void localFinished(FullMsgId id, Speech::TranscriptionResult result);
+	void transcribeWithGroq(not_null<HistoryItem*> item);
+	void checkGroqLoaded();
+	void sendGroqRequest();
+	void groqFinished(FullMsgId id, const QString &text, const QString &error);
 	void setOnDevice(bool onDevice);
 	void forget(FullMsgId id);
 	void requestResize(FullMsgId id);
@@ -99,6 +111,12 @@ private:
 	std::unique_ptr<Speech::Transcriber> _local;
 	FullMsgId _localId;
 	bool _onDevice = false;
+
+	QNetworkAccessManager _network;
+	std::shared_ptr<Data::DocumentMedia> _groqMedia;
+	DocumentData *_groqDocument = nullptr;
+	FullMsgId _groqId;
+	rpl::lifetime _groqLoad;
 
 	base::flat_map<FullMsgId, SummaryEntry> _summaries;
 

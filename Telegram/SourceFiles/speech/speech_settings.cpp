@@ -21,6 +21,7 @@ constexpr auto kLiveTextKey = std::string_view("speech.live_text");
 constexpr auto kVoiceCloudKey = std::string_view("speech.voice_cloud");
 constexpr auto kLanguagesKey = std::string_view("speech.languages");
 constexpr auto kRememberedKey = std::string_view("speech.last_language");
+constexpr auto kGroqKey = std::string_view("speech.groq_api_key");
 
 [[nodiscard]] std::string VariantKey(const QString &base) {
 	return "speech.variant." + base.toStdString();
@@ -113,6 +114,17 @@ void SetRememberedLanguage(const QString &base) {
 	Core::App().settings().writePref<QByteArray>(
 		kRememberedKey,
 		base.toUtf8());
+}
+
+QString GroqApiKey() {
+	return QString::fromUtf8(
+		Core::App().settings().readPref<QByteArray>(kGroqKey));
+}
+
+void SetGroqApiKey(const QString &key) {
+	Core::App().settings().writePref<QByteArray>(
+		kGroqKey,
+		key.toUtf8());
 }
 
 } // namespace Speech

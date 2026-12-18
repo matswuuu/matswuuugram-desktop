@@ -31,4 +31,7 @@ void SetPickedVariant(const QString &base, const QString &code);
 [[nodiscard]] QString RememberedLanguage();
 void SetRememberedLanguage(const QString &base);
 
+[[nodiscard]] QString GroqApiKey();
+void SetGroqApiKey(const QString &key);
+
 } // namespace Speech
