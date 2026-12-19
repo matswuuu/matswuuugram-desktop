@@ -520,7 +520,8 @@ void SectionWidget::PaintBackground(
 		const auto hq = PainterHighQualityEnabler(p);
 		const auto rects = Ui::ComputeChatBackgroundRects(
 			fill,
-			prepared.size());
+			prepared.size(),
+			background.align);
 		p.drawImage(rects.to, prepared, rects.from);
 	}
 }

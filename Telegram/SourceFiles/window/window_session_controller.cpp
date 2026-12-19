@@ -4011,6 +4011,8 @@ void SessionController::pushDefaultChatBackground() {
 		.gradientRotation = paper.gradientRotation(),
 		.isPattern = paper.isPattern(),
 		.tile = background->tile(),
+		.align = static_cast<Ui::BackgroundAlign>(
+			Core::App().settings().backgroundAlign()),
 	});
 	const auto &cloud = background->themeObject().cloud;
 	auto bubbles = Ui::ChatThemeBubblesData();

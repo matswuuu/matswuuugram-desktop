@@ -819,6 +819,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_bg_cloud_themes" = "Custom themes";
 "lng_settings_bg_show_all" = "Show all themes";
 "lng_settings_bg_tile" = "Tile background";
+"lng_settings_bg_align" = "Background alignment";
+"lng_settings_bg_align_top_left" = "Top left";
+"lng_settings_bg_align_top" = "Top";
+"lng_settings_bg_align_top_right" = "Top right";
+"lng_settings_bg_align_left" = "Left";
+"lng_settings_bg_align_center" = "Center";
+"lng_settings_bg_align_right" = "Right";
+"lng_settings_bg_align_bottom_left" = "Bottom left";
+"lng_settings_bg_align_bottom" = "Bottom";
+"lng_settings_bg_align_bottom_right" = "Bottom right";
 "lng_settings_adaptive_wide" = "Adaptive layout for wide screens";
 "lng_settings_chat_list_on_right" = "Show chat list on the right";
 "lng_settings_matswuuugram" = "Matswuuugram";

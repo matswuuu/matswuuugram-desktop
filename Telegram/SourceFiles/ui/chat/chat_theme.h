@@ -31,6 +31,21 @@ struct ChatThemeGiftSymbol {
 	float64 rotation = 0.;
 };
 
+enum class BackgroundAlign {
+	Center = 0,
+	TopLeft,
+	Top,
+	TopRight,
+	Left,
+	Right,
+	BottomLeft,
+	Bottom,
+	BottomRight,
+};
+
+[[nodiscard]] float64 BackgroundAlignHorizontal(BackgroundAlign align);
+[[nodiscard]] float64 BackgroundAlignVertical(BackgroundAlign align);
+
 struct ChatThemeBackground {
 	QString key;
 	QImage prepared;
@@ -45,6 +60,7 @@ struct ChatThemeBackground {
 	int gradientRotation = 0;
 	bool isPattern = false;
 	bool tile = false;
+	BackgroundAlign align = BackgroundAlign::Center;
 
 	[[nodiscard]] bool waitingForNegativePattern() const {
 		return isPattern && prepared.isNull() && (patternOpacity < 0.);
@@ -250,7 +266,8 @@ struct ChatBackgroundRects {
 };
 [[nodiscard]] ChatBackgroundRects ComputeChatBackgroundRects(
 	QSize fillSize,
-	QSize imageSize);
+	QSize imageSize,
+	BackgroundAlign align = BackgroundAlign::Center);
 
 [[nodiscard]] QColor CountAverageColor(const QImage &image);
 [[nodiscard]] QColor CountAverageColor(const std::vector<QColor> &colors);

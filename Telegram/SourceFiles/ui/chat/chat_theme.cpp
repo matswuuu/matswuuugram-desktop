@@ -234,7 +234,8 @@ constexpr auto kMinAcceptableContrast = 1.14;// 4.5;
 	} else {
 		const auto rects = ComputeChatBackgroundRects(
 			request.area,
-			request.background.prepared.size());
+			request.background.prepared.size(),
+			request.background.align);
 		auto result = request.background.prepared.copy(rects.from).scaled(
 			rects.to.width() * style::DevicePixelRatio(),
 			rects.to.height() * style::DevicePixelRatio(),
@@ -320,6 +321,34 @@ constexpr auto kMinAcceptableContrast = 1.14;// 4.5;
 
 } // namespace
 
+float64 BackgroundAlignHorizontal(BackgroundAlign align) {
+	switch (align) {
+	case BackgroundAlign::TopLeft:
+	case BackgroundAlign::Left:
+	case BackgroundAlign::BottomLeft:
+		return 0.;
+	case BackgroundAlign::TopRight:
+	case BackgroundAlign::Right:
+	case BackgroundAlign::BottomRight:
+		return 1.;
+	}
+	return 0.5;
+}
+
+float64 BackgroundAlignVertical(BackgroundAlign align) {
+	switch (align) {
+	case BackgroundAlign::TopLeft:
+	case BackgroundAlign::Top:
+	case BackgroundAlign::TopRight:
+		return 0.;
+	case BackgroundAlign::BottomLeft:
+	case BackgroundAlign::Bottom:
+	case BackgroundAlign::BottomRight:
+		return 1.;
+	}
+	return 0.5;
+}
+
 std::vector<QColor> BubblesGradientColors(const ChatThemeBubblesData &data) {
 	return (data.dark && data.colors.size() > 1)
 		? DarkenUnderWhiteText(data.colors)
@@ -341,6 +370,7 @@ bool operator==(const ChatThemeBackground &a, const ChatThemeBackground &b) {
 		&& (a.prepared.cacheKey() == b.prepared.cacheKey())
 		&& (a.gradientForFill.cacheKey() == b.gradientForFill.cacheKey())
 		&& (a.tile == b.tile)
+		&& (a.align == b.align)
 		&& (a.patternOpacity == b.patternOpacity);
 }
 
@@ -933,7 +963,10 @@ void ChatTheme::rotateComplexGradientBackground() {
 
 ChatBackgroundRects ComputeChatBackgroundRects(
 		QSize fillSize,
-		QSize imageSize) {
+		QSize imageSize,
+		BackgroundAlign align) {
+	const auto horizontal = BackgroundAlignHorizontal(align);
+	const auto vertical = BackgroundAlignVertical(align);
 	if (uint64(imageSize.width()) * fillSize.height()
 		> uint64(imageSize.height()) * fillSize.width()) {
 		const auto pxsize = fillSize.height() / float64(imageSize.height());
@@ -945,12 +978,12 @@ ChatBackgroundRects ComputeChatBackgroundRects(
 		}
 		return {
 			.from = QRect(
-				(imageSize.width() - takewidth) / 2,
+				int((imageSize.width() - takewidth) * horizontal),
 				0,
 				takewidth,
 				imageSize.height()),
 			.to = QRect(
-				int((fillSize.width() - takewidth * pxsize) / 2.),
+				int((fillSize.width() - takewidth * pxsize) * horizontal),
 				0,
 				int(std::ceil(takewidth * pxsize)),
 				fillSize.height()),
@@ -966,12 +999,12 @@ ChatBackgroundRects ComputeChatBackgroundRects(
 		return {
 			.from = QRect(
 				0,
-				(imageSize.height() - takeheight) / 2,
+				int((imageSize.height() - takeheight) * vertical),
 				imageSize.width(),
 				takeheight),
 			.to = QRect(
 				0,
-				int((fillSize.height() - takeheight * pxsize) / 2.),
+				int((fillSize.height() - takeheight * pxsize) * vertical),
 				fillSize.width(),
 				int(std::ceil(takeheight * pxsize))),
 		};

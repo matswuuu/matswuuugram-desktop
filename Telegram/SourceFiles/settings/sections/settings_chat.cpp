@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
+#include "menu/menu_checked_action.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_privacy_security.h"
@@ -58,6 +59,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/color_editor.h"
 #include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/shadow.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/painter.h"
@@ -77,6 +80,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
+#include "styles/style_widgets.h"
 #include "styles/style_window.h"
 
 namespace Settings {
@@ -89,6 +93,46 @@ constexpr auto kCustomColorButtonParts = 7;
 
 [[nodiscard]] bool IsSystemAccentColorSupported() {
 	return Window::Theme::SystemAccentColor().has_value();
+}
+
+constexpr auto kBackgroundAligns = std::array{
+	Ui::BackgroundAlign::TopLeft,
+	Ui::BackgroundAlign::Top,
+	Ui::BackgroundAlign::TopRight,
+	Ui::BackgroundAlign::Left,
+	Ui::BackgroundAlign::Center,
+	Ui::BackgroundAlign::Right,
+	Ui::BackgroundAlign::BottomLeft,
+	Ui::BackgroundAlign::Bottom,
+	Ui::BackgroundAlign::BottomRight,
+};
+
+[[nodiscard]] QString BackgroundAlignName(Ui::BackgroundAlign align) {
+	switch (align) {
+	case Ui::BackgroundAlign::TopLeft:
+		return tr::lng_settings_bg_align_top_left(tr::now);
+	case Ui::BackgroundAlign::Top:
+		return tr::lng_settings_bg_align_top(tr::now);
+	case Ui::BackgroundAlign::TopRight:
+		return tr::lng_settings_bg_align_top_right(tr::now);
+	case Ui::BackgroundAlign::Left:
+		return tr::lng_settings_bg_align_left(tr::now);
+	case Ui::BackgroundAlign::Right:
+		return tr::lng_settings_bg_align_right(tr::now);
+	case Ui::BackgroundAlign::BottomLeft:
+		return tr::lng_settings_bg_align_bottom_left(tr::now);
+	case Ui::BackgroundAlign::Bottom:
+		return tr::lng_settings_bg_align_bottom(tr::now);
+	case Ui::BackgroundAlign::BottomRight:
+		return tr::lng_settings_bg_align_bottom_right(tr::now);
+	}
+	return tr::lng_settings_bg_align_center(tr::now);
+}
+
+void ApplyBackgroundAlign(int value) {
+	Core::App().settings().setBackgroundAlign(value);
+	Core::App().saveSettingsDelayed();
+	Window::Theme::Background()->refreshBackground();
 }
 
 class ColorsPalette final {
@@ -827,6 +871,19 @@ void BuildChatBackgroundSection(SectionBuilder &builder) {
 
 	builder.add(nullptr, [] {
 		return SearchEntry{
+			.id = u"chat/wallpapers-align"_q,
+			.title = tr::lng_settings_bg_align(tr::now),
+			.keywords = {
+				u"align"_q,
+				u"position"_q,
+				u"anchor"_q,
+				u"wallpaper"_q,
+			},
+		};
+	});
+
+	builder.add(nullptr, [] {
+		return SearchEntry{
 			.id = u"chat/wallpapers-set"_q,
 			.title = tr::lng_settings_bg_from_gallery(tr::now),
 			.keywords = { u"gallery"_q, u"wallpaper"_q },
@@ -1557,6 +1614,40 @@ void SetupChatBackground(
 		background->setTile(checked);
 	}, tile->lifetime());
 
+	const auto align = AddButtonWithLabel(
+		inner,
+		tr::lng_settings_bg_align(),
+		Core::App().settings().backgroundAlignValue()
+		| rpl::map([](int value) {
+			return BackgroundAlignName(
+				static_cast<Ui::BackgroundAlign>(value));
+		}),
+		st::settingsButtonNoIcon);
+	const auto alignMenu = align->lifetime().make_state<
+		base::unique_qptr<Ui::PopupMenu>>();
+	align->setClickedCallback([=] {
+		*alignMenu = base::make_unique_q<Ui::PopupMenu>(
+			align,
+			st::popupMenuWithIcons);
+		const auto current = Core::App().settings().backgroundAlign();
+		for (const auto value : kBackgroundAligns) {
+			const auto index = static_cast<int>(value);
+			Menu::AddCheckedAction(
+				alignMenu->get(),
+				BackgroundAlignName(value),
+				crl::guard(align, [=] { ApplyBackgroundAlign(index); }),
+				nullptr,
+				index == current);
+		}
+		const auto extend = Ui::BoxShadow::ExtendFor(
+			alignMenu->get()->st().shadow);
+		alignMenu->get()->popup(Ui::PopupMenu::ConstrainToParentScreen(
+			alignMenu->get(),
+			align->mapToGlobal(QPoint(
+				align->width() + extend.right(),
+				align->height()))));
+	});
+
 	const auto shown = [=] {
 		return !background->paper().isPattern()
 			&& !background->colorForFill();
@@ -1591,6 +1682,10 @@ void SetupChatBackground(
 		highlights->push_back({ u"chat/chat-list-on-right"_q, {
 			chatListOnRight,
 			{ .radius = st::boxRadius },
+		} });
+		highlights->push_back({ u"chat/wallpapers-align"_q, {
+			align.get(),
+			{ .rippleShape = true },
 		} });
 	}
 }

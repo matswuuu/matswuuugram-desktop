@@ -1046,6 +1046,10 @@ void ChatBackground::setTileNightValue(bool tile) {
 	}
 }
 
+void ChatBackground::refreshBackground() {
+	_updates.fire({ BackgroundUpdate::Type::Changed, tile() });
+}
+
 void ChatBackground::setThemeObject(const Object &object) {
 	_themeObject = object;
 	_themeObject.content = QByteArray();
@@ -1774,6 +1778,8 @@ std::unique_ptr<Ui::ChatTheme> DefaultChatThemeOn(rpl::lifetime &lifetime) {
 			.gradientRotation = paper.gradientRotation(),
 			.isPattern = paper.isPattern(),
 			.tile = background->tile(),
+			.align = static_cast<Ui::BackgroundAlign>(
+				Core::App().settings().backgroundAlign()),
 			});
 	};
 

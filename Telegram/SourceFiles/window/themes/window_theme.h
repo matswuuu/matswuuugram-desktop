@@ -180,6 +180,7 @@ public:
 	void setTile(bool tile);
 	void setTileDayValue(bool tile);
 	void setTileNightValue(bool tile);
+	void refreshBackground();
 	void setThemeObject(const Object &object);
 	[[nodiscard]] const Object &themeObject() const;
 	[[nodiscard]] std::optional<Data::CloudTheme> editingTheme() const;

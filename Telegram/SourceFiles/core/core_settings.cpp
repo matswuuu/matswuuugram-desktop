@@ -1201,6 +1201,7 @@ void Settings::addFromSerialized(
 	_chatListOnRight = readPref<bool>(kChatListOnRightKey);
 	_hideSponsoredMessages = readPref<bool>(kHideSponsoredMessagesKey);
 	_floatingPanels = !readPref<bool>(kFloatingPanelsDisabledKey);
+	_backgroundAlign = readPref<int>(kBackgroundAlignKey);
 	_hideTypingIndicator = readPref<bool>(kHideTypingIndicatorKey);
 	_moderateModeEnabled = (moderateModeEnabled == 1);
 	_songVolume = std::clamp(songVolume / 1e6, 0., 1.);
