@@ -28,6 +28,8 @@ constexpr auto kInitialVideoQuality = 480; // Start with SD.
 constexpr auto kMinIvZoom = 25;
 constexpr auto kMaxIvZoom = 400;
 constexpr auto kLanguageCodesFormat = qint32(1);
+constexpr auto kTranslateButtonEnabledKey
+	= std::string_view("translate-button-enabled");
 
 [[nodiscard]] QString SerializeLanguage(QLocale::Language language) {
 	return (language > QLocale::C)
@@ -1432,6 +1434,9 @@ void Settings::addFromSerialized(
 			});
 		}
 	}
+	_translateButtonEnabled = readPref<bool>(
+		kTranslateButtonEnabledKey,
+		true);
 	if (languageCodesFormat == kLanguageCodesFormat) {
 		_skipTranslationLanguages = DeserializeLanguages(
 			skipTranslationLanguageCodes);
@@ -2011,6 +2016,7 @@ void Settings::setSkipToastsInFocus(bool value) {
 }
 
 void Settings::setTranslateButtonEnabled(bool value) {
+	writePref<bool>(kTranslateButtonEnabledKey, value);
 	_translateButtonEnabled = value;
 }
 
