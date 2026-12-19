@@ -1,0 +1,68 @@
+name: nix-build
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Prepare runner
+        run: |
+          sudo rm -rf /opt/hostedtoolcache /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo swapoff /swapfile || true
+          sudo rm -f /swapfile
+          if ! sudo fallocate -l 8G /swapfile; then
+            sudo rm -f /swapfile
+            sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+          fi
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          df -h /
+          free -h
+
+      - uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Build
+        run: |
+          wrapper="$RUNNER_TEMP/wrapper"
+          mkdir -p "$wrapper"
+          cat > "$wrapper/flake.nix" <<EOF
+          {
+            inputs.app.url = "git+file://$GITHUB_WORKSPACE?submodules=1";
+            outputs = { self, app }: {
+              packages.x86_64-linux.default =
+                app.packages.x86_64-linux.matswuuugram-desktop;
+            };
+          }
+          EOF
+          nix build "$wrapper#default" --no-link --print-out-paths \
+            | tee "$RUNNER_TEMP/result-path"
+
+      - name: Export store closure
+        run: |
+          out=$(cat "$RUNNER_TEMP/result-path")
+          nix-store --export $(nix-store -qR "$out") > "$RUNNER_TEMP/nix-cache.dump"
+          du -h "$RUNNER_TEMP/nix-cache.dump"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nix-cache
+          path: ${{ runner.temp }}/nix-cache.dump
+          compression-level: 1
+          retention-days: 30
