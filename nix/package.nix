@@ -61,6 +61,9 @@ let
     cargoRoot = "Telegram/ThirdParty/twidget/rust";
     cargoDeps = rustPlatform.importCargoLock {
       lockFile = "${src}/Telegram/ThirdParty/twidget/rust/Cargo.lock";
+      outputHashes = {
+        "regress-0.12.0" = "sha256-tqnXzcUtOcppAoUpSKPeWkfpk3wmqpn1WPqHfqAtzDI=";
+      };
     };
     nativeBuildInputs = old.nativeBuildInputs ++ [
       rustPlatform.cargoSetupHook
