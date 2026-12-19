@@ -63,7 +63,10 @@ public:
 		Intro::EnterPoint point,
 		Main::Account *accountBeforeIntro,
 		QPixmap oldContentCache);
-	void setupMain(MsgId singlePeerShowAtMsgId, QPixmap oldContentCache);
+	void setupMain(
+		MsgId singlePeerShowAtMsgId,
+		const MessageHighlightId &highlight,
+		QPixmap oldContentCache);
 
 	void showSettings();
 

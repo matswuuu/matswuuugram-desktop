@@ -94,21 +94,32 @@ void SponsoredMessages::clear() {
 
 void SponsoredMessages::clearOldRequests() {
 	const auto now = crl::now();
-	const auto clear = [&](auto &requests) {
-		while (true) {
-			const auto i = ranges::find_if(requests, [&](const auto &value) {
-				const auto &request = value.second;
-				return !request.requestId
-					&& (request.lastReceived + kRequestTimeLimit <= now);
-			});
-			if (i == end(requests)) {
-				break;
+	auto next = crl::time(0);
+	const auto clear = [&]<typename Key, typename Value>(
+			base::flat_map<Key, Value> &requests,
+			auto &data) {
+		auto expired = std::vector<Key>();
+		for (const auto &[key, request] : requests) {
+			if (request.requestId) {
+				continue;
 			}
-			requests.erase(i);
+			const auto left = request.lastReceived + kRequestTimeLimit - now;
+			if (left <= 0) {
+				expired.push_back(key);
+			} else if (!next || left < next) {
+				next = left;
+			}
+		}
+		for (const auto &key : expired) {
+			requests.remove(key);
+			data.take(key);
 		}
 	};
-	clear(_requests);
-	clear(_requestsForVideo);
+	clear(_requestsForVideo, _dataForVideo);
+	clear(_requests, _data);
+	if (next) {
+		_clearTimer.callOnce(next);
+	}
 }
 
 SponsoredMessages::AppendResult SponsoredMessages::append(
@@ -157,7 +168,9 @@ void SponsoredMessages::inject(
 		return;
 	}
 	auto &list = it->second;
-	if (!list.postsBetween || (list.entries.size() == list.injectedCount)) {
+	if (!list.postsBetween
+		|| !TooEarlyForRequest(list.received)
+		|| list.entries.size() == list.injectedCount) {
 		return;
 	}
 
@@ -258,7 +271,7 @@ auto SponsoredMessages::injectState(not_null<History*> history)
 		return std::nullopt;
 	}
 	auto &list = it->second;
-	if (!list.postsBetween) {
+	if (!list.postsBetween || !TooEarlyForRequest(list.received)) {
 		return std::nullopt;
 	}
 	const auto entryIt = ranges::find_if(list.entries, [](const Entry &e) {
@@ -287,7 +300,7 @@ HistoryItem *SponsoredMessages::injectItem(
 		return nullptr;
 	}
 	auto &list = it->second;
-	if (!list.postsBetween) {
+	if (!list.postsBetween || !TooEarlyForRequest(list.received)) {
 		return nullptr;
 	}
 	const auto entryIt = ranges::find_if(list.entries, [](const Entry &e) {
@@ -347,19 +360,6 @@ void SponsoredMessages::request(not_null<History*> history, Fn<void()> done) {
 	if (request.requestId || TooEarlyForRequest(request.lastReceived)) {
 		return;
 	}
-	{
-		const auto it = _data.find(history);
-		if (it != end(_data)) {
-			const auto &list = it->second;
-			// Don't rebuild currently displayed messages.
-			const auto proj = [](const Entry &e) {
-				return e.item != nullptr;
-			};
-			if (ranges::any_of(list.entries, proj)) {
-				return;
-			}
-		}
-	}
 	request.requestId = _session->api().request(
 		MTPmessages_GetSponsoredMessages(
 			MTP_flags(0),
@@ -373,6 +373,7 @@ void SponsoredMessages::request(not_null<History*> history, Fn<void()> done) {
 	}).fail([=] {
 		_requests.remove(history);
 	}).send();
+	_data.take(history);
 }
 
 void SponsoredMessages::requestForVideo(
@@ -454,7 +455,7 @@ void SponsoredMessages::parse(
 	request.lastReceived = crl::now();
 	request.requestId = 0;
 	if (!_clearTimer.isActive()) {
-		_clearTimer.callOnce(kRequestTimeLimit * 2);
+		_clearTimer.callOnce(kRequestTimeLimit);
 	}
 
 	list.match([&](const MTPDmessages_sponsoredMessages &data) {
@@ -463,7 +464,6 @@ void SponsoredMessages::parse(
 
 		const auto &messages = data.vmessages().v;
 		auto &list = _data.emplace(history).first->second;
-		list.entries.clear();
 		list.received = crl::now();
 		if (const auto postsBetween = data.vposts_between()) {
 			list.postsBetween = postsBetween->v;
@@ -485,11 +485,12 @@ void SponsoredMessages::parse(
 void SponsoredMessages::parseForVideo(
 		not_null<PeerData*> peer,
 		const MTPmessages_sponsoredMessages &list) {
+	_dataForVideo.remove(peer);
 	auto &request = _requestsForVideo[peer];
 	request.lastReceived = crl::now();
 	request.requestId = 0;
 	if (!_clearTimer.isActive()) {
-		_clearTimer.callOnce(kRequestTimeLimit * 2);
+		_clearTimer.callOnce(kRequestTimeLimit);
 	}
 
 	list.match([&](const MTPDmessages_sponsoredMessages &data) {
@@ -499,7 +500,6 @@ void SponsoredMessages::parseForVideo(
 		const auto history = _session->data().history(peer);
 		const auto &messages = data.vmessages().v;
 		auto &list = _dataForVideo.emplace(peer).first->second;
-		list.entries.clear();
 		list.received = crl::now();
 		list.startDelay = data.vstart_delay().value_or_empty() * kMs;
 		list.betweenDelay = data.vbetween_delay().value_or_empty() * kMs;
@@ -559,7 +559,7 @@ FullMsgId SponsoredMessages::fillTopBar(
 	const auto it = _data.find(history);
 	if (it != end(_data)) {
 		const auto &list = it->second;
-		if (!list.entries.empty()) {
+		if (!list.entries.empty() && TooEarlyForRequest(list.received)) {
 			const auto &entry = list.entries.front();
 			const auto fullId = entry.itemFullId;
 			Ui::FillSponsoredMessageBar(
@@ -944,7 +944,9 @@ SponsoredReportAction SponsoredMessages::createReportCallback(
 SponsoredMessages::State SponsoredMessages::state(
 		not_null<History*> history) const {
 	const auto it = _data.find(history);
-	return (it == end(_data)) ? State::None : it->second.state;
+	return (it != end(_data) && TooEarlyForRequest(it->second.received))
+		? it->second.state
+		: State::None;
 }
 
 bool SponsoredMessages::hasUnshownFor(not_null<History*> history) const {
