@@ -18,7 +18,17 @@ let
     fetchFromGitHub { inherit owner repo rev hash; };
 
   tlottie = fetch "dkaraush" "tlottie" "92df98dc209bc39b1e567ec74a8c86a0af5239de" "sha256-WtYyyf7AL+jtYY368X26PTnKSBUSZ9+IZjod/T5Oceg=";
-  tinyasr = fetch "dkaraush" "tinyasr" "e034289132667fa8e87dd8d474a4dc59d447b2dc" "sha256-7dLdnG+XDUqfY5zned139Jk80sMcl0VduXx1MCyRYwc=";
+  # Sparse: the repository carries hundreds of megabytes of models.
+  tinyasr = fetchFromGitHub {
+    owner = "dkaraush";
+    repo = "tinyasr";
+    rev = "bd8e59900de75a18ce1dc0041d6afb703a53c117";
+    sparseCheckout = [
+      "include"
+      "src"
+    ];
+    hash = "sha256-xQwPn89BkFULJxH/kDTpXe3YSpYrksHdUilQkP0StYc=";
+  };
   tinylid = fetch "dkaraush" "tinylid" "dc720ee2289ff0cbf5959a888294be1b928ac072" "sha256-TkcjSxOD2fCSXPLwhI7aHKNgEakmUAm6DGlMpLxSuRQ=";
   tmath = fetch "desktop-app" "tmath" "07d318749f99f6fb876d94191fb816595eb32eb3" "sha256-Ce1x3Xhawp0h5wSi3GDwrxDMD7jMCIXygvD5XwFSOKs=";
   tmarkdown = fetch "desktop-app" "tmarkdown" "dd7cf4866be733acc1e22becc257143f4720c198" "sha256-CUKGiB0XCuGtEI50Ebmkr4aIX1GH+FdC8PpeunYGxU4=";
